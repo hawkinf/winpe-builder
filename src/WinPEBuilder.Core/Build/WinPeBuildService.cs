@@ -177,12 +177,26 @@ public sealed class WinPeBuildService(
             run.Log("Limpando restos de uma geração anterior…");
             // Sobras de montagem de uma execução interrompida impediriam apagar a pasta.
             await TryDismAsync(run, "/Cleanup-Mountpoints").ConfigureAwait(false);
-            if (Directory.Exists(run.Layout.Mount) && Directory.EnumerateFileSystemEntries(run.Layout.Mount).Any())
+            if (MountHasContent(run))
             {
-                await TryDismAsync(run, $"/Unmount-Image /MountDir:{CommandSpec.Quote(run.Layout.Mount)} /Discard").ConfigureAwait(false);
+                await ReleaseStaleMountAsync(run).ConfigureAwait(false);
             }
 
-            FileSystemHelper.DeleteDirectory(work);
+            if (MountHasContent(run))
+            {
+                // Nunca apagar por cima de uma imagem ainda montada: o DISM não conseguiria mais desmontá-la.
+                throw new BuildException(StaleMountMessage(run));
+            }
+
+            try
+            {
+                FileSystemHelper.DeleteDirectory(work);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                run.Log("Detalhe técnico: " + ex.Message);
+                throw new BuildException(StaleMountMessage(run));
+            }
         }
 
         var parent = Path.GetDirectoryName(work);
@@ -198,6 +212,85 @@ public sealed class WinPeBuildService(
             Directory.CreateDirectory(run.Layout.Mount);
             Directory.CreateDirectory(run.Layout.FwFiles);
         }
+    }
+
+    private static bool MountHasContent(BuildRun run) =>
+        Directory.Exists(run.Layout.Mount) && Directory.EnumerateFileSystemEntries(run.Layout.Mount).Any();
+
+    private static string StaleMountMessage(BuildRun run) =>
+        $"Uma imagem do WinPE de uma geração anterior continua montada em {run.Layout.Mount} e não pôde ser liberada " +
+        "(o Windows ainda mantém o registro dela carregado). Reinicie o computador e gere de novo; se persistir, " +
+        "abra o Prompt de Comando como administrador e rode: dism /Cleanup-Wim  e depois  dism /Cleanup-Mountpoints.";
+
+    /// <summary>
+    /// Libera uma montagem esquecida (execução interrompida). Se o desmonte normal falhar com 0xC1420117,
+    /// os hives do registro da imagem (HKLM\{guid}...\mount\...) ficaram carregados e seguram o NTUSER.DAT:
+    /// descarrega esses hives e tenta de novo.
+    /// </summary>
+    private async Task ReleaseStaleMountAsync(BuildRun run)
+    {
+        var unmount = $"/Unmount-Image /MountDir:{CommandSpec.Quote(run.Layout.Mount)} /Discard";
+        if (await TryDismAsync(run, unmount).ConfigureAwait(false) == 0 && !MountHasContent(run))
+        {
+            return;
+        }
+
+        run.Log("O desmonte não terminou; descarregando os hives do registro presos à imagem…");
+        var unloaded = await UnloadMountHivesAsync(run).ConfigureAwait(false);
+        await TryDismAsync(run, "/Cleanup-Wim").ConfigureAwait(false);
+        if (unloaded > 0 || MountHasContent(run))
+        {
+            await TryDismAsync(run, unmount).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Descarrega (reg unload) os hives de HKLM que vieram da pasta de montagem. Devolve quantos saíram.</summary>
+    private async Task<int> UnloadMountHivesAsync(BuildRun run)
+    {
+        var lines = new List<string>();
+        try
+        {
+            await runner.RunAsync(new CommandSpec("reg.exe", "query HKLM"), lines.Add, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            run.Log("Aviso na limpeza: " + ex.Message);
+            return 0;
+        }
+
+        var unloaded = 0;
+        foreach (var key in MountHiveKeys(lines, run.Layout.Mount))
+        {
+            try
+            {
+                run.Log("> reg unload " + key);
+                if (await runner.RunAsync(new CommandSpec("reg.exe", $"unload {CommandSpec.Quote(key)}"),
+                        line => LogLine(run, line), CancellationToken.None).ConfigureAwait(false) == 0)
+                {
+                    unloaded++;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                run.Log("Aviso na limpeza: " + ex.Message);
+            }
+        }
+
+        return unloaded;
+    }
+
+    /// <summary>
+    /// Chaves de HKLM (saída de "reg query HKLM") que são hives carregados de dentro de <paramref name="mountDirectory"/>.
+    /// O Windows nomeia o hive com o caminho do arquivo, com barras normais: {guid}C:/pasta/mount/Windows/...
+    /// </summary>
+    private static IReadOnlyList<string> MountHiveKeys(IEnumerable<string> regQueryLines, string mountDirectory)
+    {
+        var needle = Path.GetFullPath(mountDirectory).TrimEnd('\\').Replace('\\', '/') + "/";
+        return regQueryLines
+            .Select(l => l.Trim())
+            .Where(l => l.StartsWith(@"HKEY_LOCAL_MACHINE\", StringComparison.OrdinalIgnoreCase)
+                && l.Contains(needle, StringComparison.OrdinalIgnoreCase))
+            .ToList();
     }
 
     private async Task CopypeAsync(BuildRun run)
@@ -470,11 +563,11 @@ public sealed class WinPeBuildService(
         ExecuteAsync(run, new CommandSpec(run.Kit.DismExe, arguments, Environment: run.Kit.BuildEnvironment()), "DISM");
 
     /// <summary>Executa DISM sem lançar exceção (limpeza em caminhos de erro).</summary>
-    private async Task TryDismAsync(BuildRun run, string arguments)
+    private async Task<int> TryDismAsync(BuildRun run, string arguments)
     {
         try
         {
-            await runner.RunAsync(
+            return await runner.RunAsync(
                 new CommandSpec(run.Kit.DismExe, arguments, Environment: run.Kit.BuildEnvironment()),
                 line => LogLine(run, line),
                 CancellationToken.None).ConfigureAwait(false);
@@ -482,6 +575,7 @@ public sealed class WinPeBuildService(
         catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             run.Log("Aviso na limpeza: " + ex.Message);
+            return -1;
         }
     }
 

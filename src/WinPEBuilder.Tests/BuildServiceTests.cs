@@ -202,6 +202,65 @@ public sealed class BuildServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task StaleMountWithLoadedHives_UnloadsThemThenUnmountsAndCleans()
+    {
+        var kit = FakeKit(WinPeArchitecture.X64);
+        var options = Options();
+        var mount = Path.Combine(options.WorkDirectory, "mount");
+        Touch(Path.Combine(mount, "Users", "Default", "NTUSER.DAT"));
+        var hive = @"HKEY_LOCAL_MACHINE\{bf1a281b-ad7b-4476-ac95-f47682990ce7}" + mount.Replace('\\', '/') + "/Users/Default/ntuser.dat";
+        var unloaded = false;
+        var runner = new ScriptedRunner(c =>
+        {
+            if (c.FileName == "reg.exe" && c.Arguments.StartsWith("query"))
+            {
+                return (0, [@"HKEY_LOCAL_MACHINE\SOFTWARE", hive]);
+            }
+
+            if (c.FileName == "reg.exe" && c.Arguments.StartsWith("unload"))
+            {
+                unloaded = true;
+                return (0, ["A operação foi concluída com êxito."]);
+            }
+
+            if (c.Arguments.StartsWith("/Unmount-Image"))
+            {
+                if (!unloaded)
+                {
+                    return (unchecked((int)0xc1420117), ["Erro: 0xc1420117"]);
+                }
+
+                Directory.Delete(mount, recursive: true);
+                return (0, []);
+            }
+
+            return FakeCopype(c, options.WorkDirectory);
+        });
+        var service = new WinPeBuildService(runner, new AdkLocator([kit.KitsRoot]), WorkRoot);
+
+        await service.BuildAsync(options, NoProgress, _ => { }, CancellationToken.None);
+
+        Assert.Contains(runner.Commands, c => c.FileName == "reg.exe" && c.Arguments.Contains("unload") && c.Arguments.Contains("{bf1a281b"));
+        Assert.DoesNotContain(runner.Commands, c => c.FileName == "reg.exe" && c.Arguments.Contains(@"HKEY_LOCAL_MACHINE\SOFTWARE"));
+    }
+
+    [Fact]
+    public async Task StaleMountThatCannotBeReleased_FailsWithFriendlyMessageAndDeletesNothing()
+    {
+        var kit = FakeKit(WinPeArchitecture.X64);
+        var options = Options();
+        var ntuser = Path.Combine(options.WorkDirectory, "mount", "Users", "Default", "NTUSER.DAT");
+        Touch(ntuser);
+        var runner = new ScriptedRunner(c => c.FileName == "reg.exe" ? (1, []) : (unchecked((int)0xc1420117), ["Erro: 0xc1420117"]));
+        var service = new WinPeBuildService(runner, new AdkLocator([kit.KitsRoot]), WorkRoot);
+
+        var ex = await Assert.ThrowsAsync<BuildException>(() => service.BuildAsync(options, NoProgress, _ => { }, CancellationToken.None));
+
+        Assert.Contains("Reinicie", ex.Message);
+        Assert.True(File.Exists(ntuser));
+    }
+
+    [Fact]
     public async Task WorkDirectoryOutsideAllowedRoot_IsRefusedAndNothingDeleted()
     {
         var kit = FakeKit(WinPeArchitecture.X64);
