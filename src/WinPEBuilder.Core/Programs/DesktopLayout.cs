@@ -1,3 +1,4 @@
+using WinPEBuilder.Launcher.Model;
 namespace WinPEBuilder.Core.Programs;
 
 /// <summary>Célula da grade da área de trabalho (coluna, linha), começando em 0,0 no canto superior esquerdo.</summary>
@@ -29,7 +30,7 @@ public static class DesktopLayoutHelper
 
     public const int TaskbarHeight = 42;
 
-    public static string ProgramKey(ProgramEntry program) => "p:" + program.Id;
+    public static string ProgramKey(ProgramEntry program) => ShellRules.ProgramKey(program.Id);
 
     /// <summary>Chave de uma pasta (pelo caminho completo; no desktop só aparecem as de primeiro nível).</summary>
     public static string FolderKey(string folderName) => FolderPath.Key(folderName);
@@ -85,31 +86,8 @@ public static class DesktopLayoutHelper
     public static FolderView FolderContents(IReadOnlyList<ProgramEntry> programs, string folderPath)
     {
         ArgumentNullException.ThrowIfNull(programs);
-        var comparer = StringComparer.CurrentCultureIgnoreCase;
-        var depth = FolderPath.Depth(folderPath);
-        var subfolders = new Dictionary<string, string>(StringComparer.Ordinal);
-        var direct = new List<ProgramEntry>();
-        foreach (var program in programs)
-        {
-            var path = FolderPath.Normalize(program.DesktopFolder) ?? string.Empty;
-            if (!FolderPath.IsSameOrInside(path, folderPath))
-            {
-                continue;
-            }
-
-            var segments = FolderPath.Segments(path);
-            if (segments.Count == depth)
-            {
-                direct.Add(program);
-            }
-            else
-            {
-                var sub = string.Join(FolderPath.Separator, segments.Take(depth + 1));
-                subfolders.TryAdd(FolderPath.Key(sub), sub);
-            }
-        }
-
-        return new FolderView(folderPath, [.. subfolders.Values.OrderBy(p => p, comparer)], [.. direct.OrderBy(p => p.Name, comparer)]);
+        var content = ShellRules.FolderContents(programs, folderPath);
+        return new FolderView(folderPath, content.Subfolders, content.Items);
     }
 
     public static bool InBounds(DesktopSlot slot) =>
@@ -184,33 +162,13 @@ public sealed record StartMenuGroup(string Category, IReadOnlyList<ProgramEntry>
 /// </summary>
 public static class StartMenuModel
 {
-    public static string CategoryKey(string? category) =>
-        "c:" + (string.IsNullOrWhiteSpace(category) ? ProgramEntry.DefaultCategory : category.Trim()).ToUpperInvariant();
+    public static string CategoryKey(string? category) => ShellRules.CategoryKey(category);
 
     public static IReadOnlyList<StartMenuGroup> Build(IReadOnlyList<ProgramEntry> programs, IReadOnlyList<string>? order = null)
     {
         ArgumentNullException.ThrowIfNull(programs);
-        var comparer = StringComparer.CurrentCultureIgnoreCase;
-        var position = new Dictionary<string, int>(StringComparer.Ordinal);
-        for (var i = 0; i < (order?.Count ?? 0); i++)
-        {
-            position.TryAdd(order![i], i);
-        }
-
-        int Pos(string key) => position.TryGetValue(key, out var index) ? index : int.MaxValue;
-
-        return programs
-            .Where(p => p.ShowInStartMenu)
-            .GroupBy(p => CategoryKey(p.Category))
-            .Select(g => new
-            {
-                Key = g.Key,
-                Name = string.IsNullOrWhiteSpace(g.First().Category) ? ProgramEntry.DefaultCategory : g.First().Category.Trim(),
-                Programs = g.OrderBy(p => Pos(DesktopLayoutHelper.ProgramKey(p))).ThenBy(p => p.Name, comparer).ToList(),
-            })
-            .OrderBy(g => Pos(g.Key))
-            .ThenBy(g => g.Name, comparer)
-            .Select(g => new StartMenuGroup(g.Name, g.Programs))
+        return ShellRules.GroupForStartMenu(programs, order is null ? null : [.. order])
+            .Select(g => new StartMenuGroup(g.Name, g.Items))
             .ToList();
     }
 

@@ -48,7 +48,7 @@ namespace WinPEBuilder.Launcher.Model
     }
 
     [DataContract]
-    public class ProgramItem
+    public class ProgramItem : IShellProgram
     {
         [DataMember(Name = "id")]
         public string Id { get; set; }
@@ -75,6 +75,11 @@ namespace WinPEBuilder.Launcher.Model
         /// <summary>Nome da pasta da área de trabalho a que pertence (vazio = nenhuma). Campo opcional do manifesto v1.</summary>
         [DataMember(Name = "folder")]
         public string Folder { get; set; }
+
+        bool IShellProgram.InStartMenu
+        {
+            get { return StartMenu; }
+        }
     }
 
     /// <summary>Papel de parede: arquivo (relativo a pasta Arquivos; vazio = so cor), modo e cor de fundo.</summary>
@@ -105,7 +110,7 @@ namespace WinPEBuilder.Launcher.Model
         public const string ManifestFileName = "programs.json";
         public const string FilesFolderName = "Arquivos";
         public const int SupportedVersion = 1;
-        public const string DefaultCategory = "Programas";
+        public const string DefaultCategory = ShellRules.DefaultCategory;
 
         public static ManifestFile Parse(string json)
         {
@@ -269,44 +274,16 @@ namespace WinPEBuilder.Launcher.Model
 
         public static string CategoryKey(string category)
         {
-            return "c:" + (string.IsNullOrWhiteSpace(category) ? DefaultCategory : category.Trim()).ToUpperInvariant();
+            return ShellRules.CategoryKey(category);
         }
 
         /// <summary>
         /// Programas do menu Iniciar agrupados por categoria. A ordem vem da lista escolhida a mao (chaves "c:CATEGORIA"
-        /// e "p:id"); o que nao estiver nela vem depois, em ordem alfabetica.
+        /// e "p:id"); o que nao estiver nela vem depois, em ordem alfabetica. (Regra em <see cref="ShellRules"/>.)
         /// </summary>
         public static List<KeyValuePair<string, List<ProgramItem>>> GroupForStartMenu(IEnumerable<ProgramItem> programs, IList<string> order = null)
         {
-            var position = new Dictionary<string, int>(StringComparer.Ordinal);
-            if (order != null)
-            {
-                for (var i = 0; i < order.Count; i++)
-                {
-                    if (!position.ContainsKey(order[i]))
-                    {
-                        position[order[i]] = i;
-                    }
-                }
-            }
-
-            Func<string, int> pos = key =>
-            {
-                int index;
-                return position.TryGetValue(key, out index) ? index : int.MaxValue;
-            };
-
-            return programs
-                .Where(p => p.StartMenu)
-                .GroupBy(p => CategoryKey(p.Category))
-                .Select(g => new
-                {
-                    Key = g.Key,
-                    Name = string.IsNullOrWhiteSpace(g.First().Category) ? DefaultCategory : g.First().Category.Trim(),
-                    Items = g.OrderBy(p => pos(ProgramKey(p))).ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList(),
-                })
-                .OrderBy(g => pos(g.Key))
-                .ThenBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase)
+            return ShellRules.GroupForStartMenu(programs, order)
                 .Select(g => new KeyValuePair<string, List<ProgramItem>>(g.Name, g.Items))
                 .ToList();
         }
@@ -315,87 +292,40 @@ namespace WinPEBuilder.Launcher.Model
 
         public static string ProgramKey(ProgramItem program)
         {
-            return "p:" + program.Id;
+            return ShellRules.ProgramKey(program.Id);
         }
 
-        /// <summary>Niveis de um caminho de pasta ("A / B/" vira A, B): separador "/", sem espacos nas pontas e sem niveis vazios.</summary>
         public static List<string> FolderSegments(string path)
         {
-            return (path ?? string.Empty).Split('/').Select(x => x.Trim()).Where(x => x.Length > 0).ToList();
+            return ShellRules.FolderSegments(path);
         }
 
         public static string FolderTop(string path)
         {
-            var segments = FolderSegments(path);
-            return segments.Count == 0 ? string.Empty : segments[0];
+            return ShellRules.FolderTop(path);
         }
 
         public static string FolderParent(string path)
         {
-            var segments = FolderSegments(path);
-            return segments.Count <= 1 ? string.Empty : string.Join("/", segments.Take(segments.Count - 1));
+            return ShellRules.FolderParent(path);
         }
 
         public static string FolderKey(string folderPath)
         {
-            return "f:" + string.Join("/", FolderSegments(folderPath)).ToUpperInvariant();
+            return ShellRules.FolderKey(folderPath);
         }
 
         /// <summary>true se <paramref name="path"/> e <paramref name="folder"/> ou esta dentro dela (ignora a caixa).</summary>
         public static bool FolderContains(string folder, string path)
         {
-            var f = FolderSegments(folder);
-            var p = FolderSegments(path);
-            if (f.Count == 0 || p.Count < f.Count)
-            {
-                return false;
-            }
-
-            for (var i = 0; i < f.Count; i++)
-            {
-                if (!string.Equals(f[i], p[i], StringComparison.OrdinalIgnoreCase))
-                {
-                    return false;
-                }
-            }
-
-            return true;
+            return ShellRules.FolderContains(folder, path);
         }
 
         /// <summary>Conteudo de uma pasta: subpastas diretas (caminhos completos) e programas que estao exatamente nela.</summary>
         public static FolderContent FolderContents(IEnumerable<ProgramItem> programs, string folderPath)
         {
-            var depth = FolderSegments(folderPath).Count;
-            var subfolders = new Dictionary<string, string>(StringComparer.Ordinal);
-            var direct = new List<ProgramItem>();
-            foreach (var program in programs)
-            {
-                if (!FolderContains(folderPath, program.Folder))
-                {
-                    continue;
-                }
-
-                var segments = FolderSegments(program.Folder);
-                if (segments.Count == depth)
-                {
-                    direct.Add(program);
-                }
-                else
-                {
-                    var sub = string.Join("/", segments.Take(depth + 1));
-                    var key = FolderKey(sub);
-                    if (!subfolders.ContainsKey(key))
-                    {
-                        subfolders[key] = sub;
-                    }
-                }
-            }
-
-            return new FolderContent
-            {
-                Subfolders = subfolders.Values.OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase).ToList(),
-                Programs = direct.OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList(),
-            };
+            var content = ShellRules.FolderContents(programs, folderPath);
+            return new FolderContent { Subfolders = content.Subfolders, Programs = content.Items };
         }
 
         /// <summary>

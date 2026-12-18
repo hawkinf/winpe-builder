@@ -1,3 +1,5 @@
+using WinPEBuilder.Launcher.Model;
+
 namespace WinPEBuilder.Core.Programs;
 
 /// <summary>
@@ -6,14 +8,14 @@ namespace WinPEBuilder.Core.Programs;
 /// </summary>
 public static class FolderPath
 {
-    public const char Separator = '/';
+    public const char Separator = ShellRules.FolderSeparator;
     public const int MaxDepth = 4;
     public const int MaxSegmentLength = 40;
     public const int MaxTotalLength = 120;
 
     /// <summary>Níveis do caminho, já sem espaços nas pontas e sem níveis vazios.</summary>
     public static IReadOnlyList<string> Segments(string? path) =>
-        (path ?? string.Empty).Split(Separator).Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
+        ShellRules.FolderSegments(path);
 
     /// <summary>
     /// Caminho normalizado ("A / B/" → "A/B"); string vazia se não há pasta; null se for inválido
@@ -37,30 +39,21 @@ public static class FolderPath
     }
 
     /// <summary>Chave estável da pasta (caixa e espaços não importam): "f:FERRAMENTAS/DISCOS".</summary>
-    public static string Key(string? path) => "f:" + (Normalize(path) ?? (path ?? string.Empty).Trim()).ToUpperInvariant();
+    public static string Key(string? path) => ShellRules.FolderKey(path);
 
     /// <summary>Primeiro nível ("A/B/C" → "A"); vazio se não há pasta.</summary>
-    public static string Top(string? path) => Segments(path).FirstOrDefault() ?? string.Empty;
+    public static string Top(string? path) => ShellRules.FolderTop(path);
 
     /// <summary>Último nível ("A/B/C" → "C").</summary>
     public static string Leaf(string? path) => Segments(path).LastOrDefault() ?? string.Empty;
 
     /// <summary>Pasta de cima ("A/B/C" → "A/B"; "A" → vazio).</summary>
-    public static string Parent(string? path)
-    {
-        var segments = Segments(path);
-        return segments.Count <= 1 ? string.Empty : string.Join(Separator, segments.Take(segments.Count - 1));
-    }
+    public static string Parent(string? path) => ShellRules.FolderParent(path);
 
     public static int Depth(string? path) => Segments(path).Count;
 
     /// <summary>true se <paramref name="path"/> é <paramref name="folder"/> ou está dentro dela (ignora caixa).</summary>
-    public static bool IsSameOrInside(string? path, string? folder)
-    {
-        var a = Segments(path);
-        var b = Segments(folder);
-        return b.Count > 0 && a.Count >= b.Count && b.Select((s, i) => string.Equals(a[i], s, StringComparison.OrdinalIgnoreCase)).All(x => x);
-    }
+    public static bool IsSameOrInside(string? path, string? folder) => ShellRules.FolderContains(folder, path);
 
     public static bool Same(string? a, string? b) => Key(a) == Key(b);
 

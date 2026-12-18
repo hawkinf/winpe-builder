@@ -1,10 +1,11 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using WinPEBuilder.Launcher.Model;
 
 namespace WinPEBuilder.Core.Programs;
 
 /// <summary>Um programa que aparecerá no desktop e/ou no menu Iniciar do WinPE.</summary>
-public sealed record ProgramEntry
+public sealed record ProgramEntry : IShellProgram
 {
     /// <summary>Identificador estável e seguro para nome de pasta (a-z, 0-9, "-").</summary>
     public string Id { get; init; } = string.Empty;
@@ -41,7 +42,12 @@ public sealed record ProgramEntry
     /// </summary>
     public string DesktopFolder { get; init; } = string.Empty;
 
-    public const string DefaultCategory = "Programas";
+    public const string DefaultCategory = ShellRules.DefaultCategory;
+
+    // Adapter das regras compartilhadas com o launcher (ShellRules): a pasta já vai normalizada (inválida = nenhuma).
+    string IShellProgram.Folder => FolderPath.Normalize(DesktopFolder) ?? string.Empty;
+
+    bool IShellProgram.InStartMenu => ShowInStartMenu;
 
     private static readonly string[] AllowedExtensions = [".exe", ".cmd", ".bat", ".com"];
 

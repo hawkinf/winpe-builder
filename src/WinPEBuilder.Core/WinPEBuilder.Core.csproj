@@ -9,6 +9,8 @@
   <ItemGroup>
     <!-- Leitor de cabecalho PE compartilhado com o launcher (mesmo codigo, mesma resposta). -->
     <Compile Include="..\WinPEBuilder.Launcher\Model\PeInfo.cs" Link="Shared\PeInfo.cs" />
+    <!-- Regras de pasta/menu Iniciar: UMA fonte para o editor (Core) e para o WinPE (launcher). -->
+    <Compile Include="..\WinPEBuilder.Launcher\Model\ShellRules.cs" Link="Shared\ShellRules.cs" />
   </ItemGroup>
 
 </Project>
