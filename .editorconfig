@@ -1,0 +1,12 @@
+root = true
+
+[*]
+trim_trailing_whitespace = false
+
+[*.{cs,csproj,props,xaml}]
+indent_style = space
+indent_size = 4
+
+[*.{yml,yaml,json}]
+indent_style = space
+indent_size = 2

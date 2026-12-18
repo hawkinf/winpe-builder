@@ -1,0 +1,22 @@
+name: build
+
+# Compila (Release, 0 avisos = erro), confere formatacao e roda os testes. O projeto e Windows-only (WPF + launcher net48).
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  build-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Build
+        run: dotnet build src/WinPEBuilder.sln -c Release --nologo
+      - name: Formatacao
+        run: dotnet format src/WinPEBuilder.sln --verify-no-changes --no-restore
+      - name: Testes
+        run: dotnet test src/WinPEBuilder.sln -c Release --no-build --nologo

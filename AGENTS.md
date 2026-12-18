@@ -1,7 +1,7 @@
 # AGENTS.md — instruções para QUALQUER IA neste repositório (Claude, Codex, Gemini, Copilot, Cursor…)
 
 Projeto: **WinPE Builder** — Programa GUI em C# que baixa/obtém os arquivos essenciais do WinPE (x86/x64), injeta arquivos do usuário e gera a ISO.
-Stack: C# .NET (WPF) + Windows ADK/WinPE add-on (copype, DISM, oscdimg)
+Stack: C# .NET 10 (WPF) + launcher WinForms .NET Framework 4.8 (roda dentro do WinPE) + Windows ADK/WinPE add-on (copype, DISM, oscdimg)
 
 Este arquivo é a fonte única de regras para agentes de IA. `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md` e
 `.cursorrules` apenas apontam para cá. O dono do projeto troca de IA livremente: **nenhuma IA pode ser a única que entende o
@@ -45,7 +45,7 @@ O usuário pode abrir o projeto em qualquer IA a qualquer momento. Para isso fun
 comandos de build/teste/execução documentados abaixo, e nada essencial só na sua cabeça.
 
 ## 5. Comandos do projeto (mantenha atualizado)
-dotnet build src/WinPEBuilder.sln ; dotnet test
+dotnet build src/WinPEBuilder.sln ; dotnet test src/WinPEBuilder.sln
 
 ## 6. Mapa rápido
 src/ (app C#), scripts/ (PowerShell/UIA PEBakery), config/, tools/, build/, output/

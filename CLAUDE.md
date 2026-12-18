@@ -8,7 +8,7 @@ Resumo das obrigações (detalhe em `AGENTS.md`):
 2. Depois de mudar algo: atualizar `docs/STATUS.md` (estado, pendências, linha no Log) no MESMO commit.
 3. Regras globais do usuário (`~/.claude/CLAUDE.md`) continuam valendo; em conflito, vale o mais específico deste projeto.
 
-Stack: C# .NET (WPF) + Windows ADK/WinPE add-on (copype, DISM, oscdimg)
+Stack: C# .NET 10 (WPF) + launcher WinForms .NET Framework 4.8 (roda dentro do WinPE) + Windows ADK/WinPE add-on (copype, DISM, oscdimg)
 
 Comandos:
-dotnet build src/WinPEBuilder.sln ; dotnet test
+dotnet build src/WinPEBuilder.sln ; dotnet test src/WinPEBuilder.sln

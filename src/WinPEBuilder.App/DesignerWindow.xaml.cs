@@ -151,8 +151,13 @@ public partial class DesignerWindow : Window
             // sinal de que o programa NÃO executa neste WinPE (ex.: 32 bits no WinPE de 64 bits)
             imageHost.Children.Add(new TextBlock
             {
-                Text = "⚠", FontSize = 16, FontWeight = FontWeights.Bold, Foreground = Brushes.Orange,
-                HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, -6, -6),
+                Text = "⚠",
+                FontSize = 16,
+                FontWeight = FontWeights.Bold,
+                Foreground = Brushes.Orange,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Bottom,
+                Margin = new Thickness(0, 0, -6, -6),
                 Effect = new System.Windows.Media.Effects.DropShadowEffect { Color = Colors.Black, BlurRadius = 2, ShadowDepth = 1, Opacity = 0.9 },
             });
         }

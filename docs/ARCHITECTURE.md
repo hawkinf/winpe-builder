@@ -14,14 +14,20 @@ src/WinPEBuilder.sln
 scripts/ (PowerShell/UIA PEBakery, check-handoff), config/, tools/, build/, output/ (binários ignorados pelo git)
 
 ## Fluxos principais
-- (descreva em 3–6 linhas cada: entrada → processamento → saída)
+- **Gerar a ISO**: `MainWindow` lê os controles (`CollectSettings`) → `BuildRequest.FromSettings` (regras tela→opções + validação) → `BuildOptions` → `WinPeBuildService.BuildAsync`, que planeja etapas: preparar a pasta de trabalho (`ImageMount.ReleaseLeftoverAsync` + apagar) → `IBaseImageSource.CreateAsync` (copype do ADK ou boot.wim de ISO) → `ImageMount.MountAsync` → pacotes (DISM) → teclado/espaço temporário → startnet.cmd/winpeshl.ini → launcher → arquivos (modo na imagem) → `ImageMount.CommitAsync` → arquivos (modo na ISO) → oscdimg. Falha/cancelamento com imagem montada: `ImageMount.DiscardAsync`.
+- **Programas**: janelas (`ProgramWindow`, `FolderImportWindow`, arrastar no editor) → `ProgramIntake` → `ProgramEntry` (+ `Validate`) → editor visual (`DesignerModel`, `DesktopLayoutHelper`, `StartMenuModel`) → na geração `ProgramStaging` copia os arquivos e grava `programs.json` → dentro do WinPE o launcher lê (`ManifestReader`) e mostra desktop/menu com as mesmas regras (`ShellRules`).
+- **Configuração do usuário**: `UserSettings` = `settings.json` automático (tolerante) e `.winpe.json` gravado/aberto pelo usuário (estrito).
+- **Boot do WinPE com launcher**: `winpeshl.ini` → `WinPELauncher.exe` (shell; `WinPeInit` mapeia Z:, roda wpeinit em segundo plano e o startup.cmd) → `cmd.exe` de reserva. Sem launcher: `startnet.cmd` padrão. Nomes e letra do contrato: `BootContract`.
 
 ## Dados e integrações
-- Banco/armazenamento: (qual, onde, esquema)
-- Serviços externos: (APIs, credenciais NÃO aqui — só onde são configuradas)
+- Armazenamento: `%LOCALAPPDATA%\WinPEBuilder` (settings.json, logs\, work\<arq>\, downloads\, adk\<id>\) via `AppPaths`; configurações do usuário em Documentos\WinPEBuilder. Sem banco de dados.
+- Serviços externos: Windows ADK (DISM, copype, oscdimg, MakeWinPEMedia), PowerShell (Mount-DiskImage), `reg.exe` (hives presos), download do ADK em go.microsoft.com (instalador só roda se `AuthenticodeVerifier` validar a assinatura Microsoft via WinVerifyTrust). Nenhuma credencial.
 
 ## Convenções
-- Nomenclatura, camadas, padrões usados e o motivo.
+- Core sem UI; o App só apresenta e pergunta. Regras testáveis ficam no Core, com seams reais: `IProcessRunner` (runner real × `ScriptedRunner` nos testes) e `IBaseImageSource` (ADK × ISO).
+- Código compartilhado com o launcher (net48) entra por link de arquivo e precisa compilar nos dois: `PeInfo`, `WallpaperGeometry`, `ShellRules`, `BootContract` (`#nullable disable`, sem recursos novos).
+- Erros esperados = `BuildException` com mensagem amigável em português; exceções técnicas só vão para o log.
+- Ao editar arquivos por script no Windows, preserve o fim de linha do arquivo (o repositório mistura LF e CRLF; use `newline=''`/bytes). `dotnet format --verify-no-changes` roda no CI.
 
 ## Armadilhas conhecidas
 - (coisas que já custaram tempo a alguém)

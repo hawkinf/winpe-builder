@@ -17,3 +17,7 @@ bin/
 obj/
 .vs/
 *.user
+
+# Programas de terceiros usados nos testes locais e saidas publicadas (nunca versionar)
+progs/
+dist/
