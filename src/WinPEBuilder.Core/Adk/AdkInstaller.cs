@@ -37,27 +37,6 @@ public sealed class HttpFileDownloader(HttpClient http) : IFileDownloader
     }
 }
 
-/// <summary>Confere se o instalador baixado é um executável assinado pela Microsoft.</summary>
-public static class AuthenticodeVerifier
-{
-    public static bool IsSignedByMicrosoft(string path)
-    {
-        try
-        {
-#pragma warning disable SYSLIB0057 // CreateFromSignedFile é a API que lê o certificado de um arquivo assinado.
-            using var certificate = new X509Certificate2(X509Certificate.CreateFromSignedFile(path));
-#pragma warning restore SYSLIB0057
-            using var chain = new X509Chain();
-            return certificate.Subject.Contains("O=Microsoft Corporation", StringComparison.OrdinalIgnoreCase)
-                && chain.Build(certificate);
-        }
-        catch (CryptographicException)
-        {
-            return false; // sem assinatura / arquivo corrompido.
-        }
-    }
-}
-
 public enum InstallPhase
 {
     DownloadingAdk,
