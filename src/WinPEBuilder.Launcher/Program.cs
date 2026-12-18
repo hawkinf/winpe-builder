@@ -42,7 +42,7 @@ namespace WinPEBuilder.Launcher
             }
             else
             {
-                filesRoot = ManifestReader.FindFilesRoot(Environment.GetEnvironmentVariable("ARQUIVOS"), File.Exists);
+                filesRoot = ManifestReader.FindFilesRoot(Environment.GetEnvironmentVariable(BootContract.FilesEnvironmentVariable), File.Exists);
                 manifestPath = filesRoot == null ? null : Path.Combine(filesRoot, ManifestReader.ManifestFileName);
             }
 

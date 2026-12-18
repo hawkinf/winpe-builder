@@ -11,7 +11,7 @@ public static class ProgramStaging
     public const string ProgramsFolderName = "Programas";
 
     /// <summary>Manifesto lido pelo launcher, na raiz da pasta Arquivos.</summary>
-    public const string ManifestFileName = "programs.json";
+    public const string ManifestFileName = Launcher.Model.BootContract.ManifestFileName;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {

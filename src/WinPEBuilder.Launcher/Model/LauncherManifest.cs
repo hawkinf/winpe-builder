@@ -107,8 +107,8 @@ namespace WinPEBuilder.Launcher.Model
     /// <summary>Lê e interpreta o programs.json. Sem dependências além do .NET Framework (roda no WinPE).</summary>
     public static class ManifestReader
     {
-        public const string ManifestFileName = "programs.json";
-        public const string FilesFolderName = "Arquivos";
+        public const string ManifestFileName = BootContract.ManifestFileName;
+        public const string FilesFolderName = BootContract.FilesFolderName;
         public const int SupportedVersion = 1;
         public const string DefaultCategory = ShellRules.DefaultCategory;
 

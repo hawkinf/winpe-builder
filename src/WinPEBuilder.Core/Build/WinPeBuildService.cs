@@ -357,7 +357,7 @@ public sealed class WinPeBuildService(
     {
         var system32 = Path.Combine(run.Layout.Mount, "Windows", "System32");
         Directory.CreateDirectory(system32);
-        var script = StartnetScript.Build(run.Options.EffectiveFilesMode, run.Options.InstallLauncher);
+        var script = StartnetScript.Build(run.Options.EffectiveFilesMode);
         await File.WriteAllBytesAsync(Path.Combine(system32, "startnet.cmd"), StartnetScript.ToBytes(script), run.Ct).ConfigureAwait(false);
         if (run.Options.InstallLauncher)
         {

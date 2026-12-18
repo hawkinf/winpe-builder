@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using Microsoft.Win32;
+using WinPEBuilder.Launcher.Model;
 
 namespace WinPEBuilder.Launcher
 {
@@ -88,15 +89,15 @@ namespace WinPEBuilder.Launcher
                 return;
             }
 
-            Environment.SetEnvironmentVariable("ARQUIVOS", _filesRoot);   // herdada pelos programas iniciados pelo launcher
-            if (Directory.Exists("Z:\\"))
+            Environment.SetEnvironmentVariable(BootContract.FilesEnvironmentVariable, _filesRoot);   // herdada pelos programas iniciados pelo launcher
+            if (Directory.Exists(BootContract.DriveRoot))
             {
                 return;   // letra em uso: %ARQUIVOS% continua valendo
             }
 
             try
             {
-                var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "subst.exe"), "Z: \"" + _filesRoot.TrimEnd('\\') + "\"")
+                var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "subst.exe"), BootContract.DriveLetter + ": \"" + _filesRoot.TrimEnd('\\') + "\"")
                 {
                     UseShellExecute = false,
                     CreateNoWindow = true,
@@ -109,11 +110,11 @@ namespace WinPEBuilder.Launcher
                     }
                 }
 
-                AppLog.Write("Z: mapeada para " + _filesRoot);
+                AppLog.Write(BootContract.DriveLetter + ": mapeada para " + _filesRoot);
             }
             catch (Exception ex) when (ex is Win32Exception || ex is InvalidOperationException)
             {
-                AppLog.Write("Não foi possível mapear Z: " + ex.Message);
+                AppLog.Write("Não foi possível mapear " + BootContract.DriveLetter + ": " + ex.Message);
             }
         }
 
@@ -138,15 +139,15 @@ namespace WinPEBuilder.Launcher
 
         private void RunStartupScript()
         {
-            var script = "Z:\\startup.cmd";
+            var script = BootContract.StartupScriptOnDrive;
             if (!File.Exists(script) && !string.IsNullOrEmpty(_filesRoot))
             {
-                script = Path.Combine(_filesRoot, "startup.cmd");
+                script = Path.Combine(_filesRoot, BootContract.StartupScriptName);
             }
 
             if (File.Exists(script))
             {
-                _runner.StartFile(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c call \"" + script + "\"", Path.GetDirectoryName(script), "startup.cmd");
+                _runner.StartFile(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c call \"" + script + "\"", Path.GetDirectoryName(script), BootContract.StartupScriptName);
             }
         }
     }

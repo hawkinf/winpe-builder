@@ -1,4 +1,5 @@
 using System.Text;
+using WinPEBuilder.Launcher.Model;
 
 namespace WinPEBuilder.Core.Build;
 
@@ -6,16 +7,16 @@ namespace WinPEBuilder.Core.Build;
 public static class StartnetScript
 {
     /// <summary>Nome da pasta de arquivos, na raiz da ISO ou em X:\.</summary>
-    public const string FilesFolderName = "Arquivos";
+    public const string FilesFolderName = BootContract.FilesFolderName;
 
     /// <summary>Arquivo-marca criado dentro da pasta, usado pelo script para achar a unidade certa.</summary>
-    public const string MarkerFileName = ".winpe-files";
+    public const string MarkerFileName = BootContract.MarkerFileName;
 
     /// <summary>Letra de unidade (rara de estar em uso no WinPE) atribuída à pasta de arquivos dentro do WinPE.</summary>
-    public const char DriveLetter = 'Z';
+    public const char DriveLetter = BootContract.DriveLetter;
 
     /// <summary>Nome do launcher dentro de X:\Windows\System32.</summary>
-    public const string LauncherFileName = "WinPELauncher.exe";
+    public const string LauncherFileName = BootContract.LauncherFileName;
 
     /// <summary>Arquivo que troca o shell padrão do WinPE (um cmd.exe) pelo launcher.</summary>
     public const string WinpeshlFileName = "winpeshl.ini";
@@ -24,15 +25,14 @@ public static class StartnetScript
     /// Texto do startnet.cmd. Só ASCII (o WinPE lê na página OEM), com CRLF.
     /// Define %ARQUIVOS% e a unidade <see cref="DriveLetter"/>:, e executa startup.cmd dela se existir.
     /// Se a letra já estiver em uso o subst falha em silêncio, mas %ARQUIVOS% continua correto.
+    /// Com launcher o WinPE NÃO executa este script no boot (o winpeshl.ini lista só o launcher e um cmd.exe de reserva, e o próprio
+    /// launcher faz esse trabalho); ele existe para quem abrir o prompt de reserva e quiser rodá-lo à mão.
     /// </summary>
     /// <param name="mode">Onde estão os arquivos do usuário.</param>
-    /// <param name="launcher">
-    /// true = o launcher é o shell (iniciado pelo winpeshl.ini DEPOIS deste script): então o startup.cmd roda numa janela
-    /// própria, sem bloquear, para o desktop aparecer logo. false = o próprio cmd.exe do startnet é o shell (padrão do WinPE).
-    /// </param>
-    public static string Build(FilesMode mode, bool launcher = false)
+    public static string Build(FilesMode mode)
     {
         var lines = new List<string> { "@echo off", "wpeinit" };
+        var env = BootContract.FilesEnvironmentVariable;
 
         switch (mode)
         {
@@ -42,23 +42,23 @@ public static class StartnetScript
             case FilesMode.InsideImage:
                 lines.Add($"rem WinPE Builder: arquivos dentro da imagem (RAM)");
                 lines.Add($"if exist X:\\{FilesFolderName}\\{MarkerFileName} (");
-                lines.Add($"  set ARQUIVOS=X:\\{FilesFolderName}");
+                lines.Add($"  set {env}=X:\\{FilesFolderName}");
                 lines.Add($"  subst {DriveLetter}: X:\\{FilesFolderName} 2>nul");
                 lines.Add(")");
-                AddStartupHook(lines, launcher);
+                AddStartupHook(lines);
                 break;
 
             case FilesMode.OnIso:
                 lines.Add($"rem WinPE Builder: procura a midia (CD/USB) que contem a pasta {FilesFolderName}");
                 lines.Add("for %%d in (C D E F G H I J K L M N O P Q R S T U V W Y Z) do (");
                 lines.Add($"  if exist %%d:\\{FilesFolderName}\\{MarkerFileName} (");
-                lines.Add($"    set ARQUIVOS=%%d:\\{FilesFolderName}");
+                lines.Add($"    set {env}=%%d:\\{FilesFolderName}");
                 lines.Add($"    subst {DriveLetter}: %%d:\\{FilesFolderName} 2>nul");
                 lines.Add("    goto :arquivos_ok");
                 lines.Add("  )");
                 lines.Add(")");
                 lines.Add(":arquivos_ok");
-                AddStartupHook(lines, launcher);
+                AddStartupHook(lines);
                 break;
 
             default:
@@ -68,17 +68,8 @@ public static class StartnetScript
         return string.Join("\r\n", lines) + "\r\n";
     }
 
-    /// <summary>
-    /// Sem launcher o startup.cmd roda aqui mesmo (bloqueando, como sempre foi). Com launcher ele vai para uma janela própria
-    /// (<c>start</c>): senão o desktop só apareceria depois que o script do usuário terminasse.
-    /// </summary>
-    private static void AddStartupHook(List<string> lines, bool launcher)
-    {
-        var startup = $"{DriveLetter}:\\startup.cmd";
-        lines.Add(launcher
-            ? $"if exist {startup} start \"startup.cmd\" cmd.exe /c call {startup}"
-            : $"if exist {startup} call {startup}");
-    }
+    private static void AddStartupHook(List<string> lines) =>
+        lines.Add($"if exist {BootContract.StartupScriptOnDrive} call {BootContract.StartupScriptOnDrive}");
 
     /// <summary>
     /// winpeshl.ini que faz do launcher o shell do WinPE. O winpeshl executa os itens de [LaunchApps] em sequência, esperando cada

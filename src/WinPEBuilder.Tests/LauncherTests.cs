@@ -187,29 +187,40 @@ public sealed class LauncherTests : IDisposable
     [Theory]
     [InlineData(FilesMode.OnIso)]
     [InlineData(FilesMode.InsideImage)]
-    public void Startnet_WithLauncher_DoesNotStartIt_AndRunsUserStartupWithoutBlocking(FilesMode mode)
+    public void Startnet_KeepsBlockingStartupCall_AsciiCrlf_AndOrdersEnvBeforeStartup(FilesMode mode)
     {
-        var script = StartnetScript.Build(mode, launcher: true);
+        var script = StartnetScript.Build(mode);
 
-        // o launcher agora é iniciado pelo winpeshl.ini (como shell), não pelo startnet.cmd
-        Assert.DoesNotContain("WinPELauncher", script);
-        // startup.cmd do usuário numa janela própria: não bloqueia o início do launcher
-        Assert.Contains("start \"startup.cmd\" cmd.exe /c call Z:\\startup.cmd", script);
-        Assert.DoesNotContain("\r\nif exist Z:\\startup.cmd call ", script);
+        // com launcher o winpeshl.ini nem executa o startnet.cmd; ele só serve ao prompt de reserva, então não há variante "launcher"
+        Assert.Contains("if exist Z:\\startup.cmd call Z:\\startup.cmd", script);
         Assert.True(script.IndexOf("ARQUIVOS=", StringComparison.Ordinal) < script.IndexOf("startup.cmd", StringComparison.Ordinal));
         Assert.Equal(script, Encoding.ASCII.GetString(StartnetScript.ToBytes(script))); // só ASCII
         Assert.EndsWith("\r\n", script);
     }
 
-    [Theory]
-    [InlineData(FilesMode.OnIso)]
-    [InlineData(FilesMode.InsideImage)]
-    public void Startnet_WithoutLauncher_KeepsBlockingStartupCall(FilesMode mode) =>
-        Assert.Contains("if exist Z:\\startup.cmd call Z:\\startup.cmd", StartnetScript.Build(mode, launcher: false));
+    [Fact]
+    public void BootContract_IsTheSingleSourceForNamesUsedByCoreAndLauncher()
+    {
+        Assert.Equal(BootContract.FilesFolderName, StartnetScript.FilesFolderName);
+        Assert.Equal(BootContract.FilesFolderName, ManifestReader.FilesFolderName);
+        Assert.Equal(BootContract.MarkerFileName, StartnetScript.MarkerFileName);
+        Assert.Equal(BootContract.ManifestFileName, ManifestReader.ManifestFileName);
+        Assert.Equal(BootContract.ManifestFileName, ProgramStaging.ManifestFileName);
+        Assert.Equal(BootContract.LauncherFileName, StartnetScript.LauncherFileName);
+        Assert.Equal(BootContract.DriveLetter, StartnetScript.DriveLetter);
+        Assert.Equal("Z:\\", BootContract.DriveRoot);
+        Assert.Equal("Z:\\startup.cmd", BootContract.StartupScriptOnDrive);
+
+        // o batch gerado usa exatamente os nomes do contrato
+        var script = StartnetScript.Build(FilesMode.OnIso);
+        Assert.Contains($"set {BootContract.FilesEnvironmentVariable}=%%d:\\{BootContract.FilesFolderName}", script);
+        Assert.Contains($"{BootContract.FilesFolderName}\\{BootContract.MarkerFileName}", script);
+        Assert.Contains($"subst {BootContract.DriveLetter}:", script);
+    }
 
     [Fact]
-    public void Startnet_LauncherWithNoFiles_IsJustWpeinit() =>
-        Assert.Equal("@echo off\r\nwpeinit\r\n", StartnetScript.Build(FilesMode.None, launcher: true));
+    public void Startnet_NoFiles_IsJustWpeinit() =>
+        Assert.Equal("@echo off\r\nwpeinit\r\n", StartnetScript.Build(FilesMode.None));
 
     [Fact]
     public void Winpeshl_LauncherIsTheShell_FallbackPromptOnlyIfItEnds_AsciiCrlf()

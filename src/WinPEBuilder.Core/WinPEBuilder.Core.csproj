@@ -11,6 +11,8 @@
     <Compile Include="..\WinPEBuilder.Launcher\Model\PeInfo.cs" Link="Shared\PeInfo.cs" />
     <!-- Regras de pasta/menu Iniciar: UMA fonte para o editor (Core) e para o WinPE (launcher). -->
     <Compile Include="..\WinPEBuilder.Launcher\Model\ShellRules.cs" Link="Shared\ShellRules.cs" />
+    <!-- Contrato de boot (nomes e letra de unidade) combinado entre a ISO gerada e o WinPE. -->
+    <Compile Include="..\WinPEBuilder.Launcher\Model\BootContract.cs" Link="Shared\BootContract.cs" />
   </ItemGroup>
 
 </Project>
