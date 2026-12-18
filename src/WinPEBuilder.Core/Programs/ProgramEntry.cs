@@ -51,6 +51,10 @@ public sealed record ProgramEntry : IShellProgram
 
     private static readonly string[] AllowedExtensions = [".exe", ".cmd", ".bat", ".com"];
 
+    /// <summary>true se a extensão do arquivo é de um tipo que o WinPE executa (.exe, .cmd, .bat, .com).</summary>
+    public static bool HasAllowedExtension(string path) =>
+        AllowedExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
+
     private static readonly Regex IdPattern = new("^[a-z0-9][a-z0-9-]{0,40}$", RegexOptions.CultureInvariant);
 
     /// <summary>Pasta de origem que será copiada.</summary>
@@ -149,9 +153,14 @@ public sealed record ProgramEntry : IShellProgram
                 continue;
             }
 
-            if (!AllowedExtensions.Contains(Path.GetExtension(p.SourceExe), StringComparer.OrdinalIgnoreCase))
+            if (!HasAllowedExtension(p.SourceExe))
             {
                 errors.Add($"Programa \"{label}\": só são aceitos {string.Join(", ", AllowedExtensions)}.");
+            }
+
+            if (!p.ShowOnDesktop && !p.ShowInStartMenu && string.IsNullOrEmpty(FolderPath.Normalize(p.DesktopFolder)))
+            {
+                errors.Add($"Programa \"{label}\": marque pelo menos um lugar: área de trabalho, menu Iniciar ou uma pasta da área de trabalho.");
             }
 
             if (FolderPath.Normalize(p.DesktopFolder) is null)

@@ -153,7 +153,7 @@ public partial class ProgramWindow : Window
             return string.Empty;
         }
 
-        var message = ProgramCompatibility.Check(new ProgramEntry { Name = "x", SourceExe = path }, _architecture);
+        var message = ProgramCompatibility.Check(path, _architecture);
         return message is null ? string.Empty : "\n⚠ Este programa " + message;
     }
 
@@ -200,33 +200,17 @@ public partial class ProgramWindow : Window
 
     private void Ok_Click(object sender, RoutedEventArgs e)
     {
-        var name = NameBox.Text.Trim();
-        var entry = new ProgramEntry
+        var form = new ProgramForm(
+            NameBox.Text, CategoryBox.Text, ExeBox.Text, ArgumentsBox.Text, CopyFolderCheck.IsChecked == true, KeepRoot(),
+            DesktopFolderBox.Text, DesktopCheck.IsChecked == true, StartMenuCheck.IsChecked == true);
+        var result = ProgramIntake.FromForm(form, _existing, _otherIds);
+        if (!result.IsOk)
         {
-            Id = _existing?.Id ?? ProgramEntry.MakeId(name, _otherIds),
-            Name = name,
-            Category = string.IsNullOrWhiteSpace(CategoryBox.Text) ? ProgramEntry.DefaultCategory : CategoryBox.Text.Trim(),
-            SourceExe = ExeBox.Text.Trim(),
-            Arguments = ArgumentsBox.Text.Trim(),
-            CopyFolder = CopyFolderCheck.IsChecked == true,
-            SourceRoot = KeepRoot(),
-            DesktopFolder = DesktopFolderBox.Text.Trim(),
-            ShowOnDesktop = DesktopCheck.IsChecked == true,
-            ShowInStartMenu = StartMenuCheck.IsChecked == true,
-        };
-
-        var errors = ProgramEntry.Validate([entry]).ToList();
-        if (!entry.ShowOnDesktop && !entry.ShowInStartMenu && entry.DesktopFolder.Length == 0)
-        {
-            errors.Add("Marque pelo menos um lugar: área de trabalho, menu Iniciar ou uma pasta da área de trabalho.");
-        }
-
-        if (errors.Count > 0)
-        {
-            MessageBox.Show(this, string.Join(Environment.NewLine, errors), "WinPE Builder", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, string.Join(Environment.NewLine, result.Problems), "WinPE Builder", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
+        var entry = result.Entries[0];
         if (ProgramCompatibility.Check(entry, _architecture) is { } incompatible &&
             MessageBox.Show(this, "Este programa " + incompatible + "\n\nAdicionar mesmo assim?", "Programa incompatível",
                 MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)

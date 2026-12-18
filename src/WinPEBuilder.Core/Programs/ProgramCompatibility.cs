@@ -11,6 +11,12 @@ public static class ProgramCompatibility
     /// <summary>Arquitetura do executável (Unknown para scripts, arquivos ilegíveis ou inexistentes).</summary>
     public static ExecutableKind KindOf(ProgramEntry program) => PeInfo.GetKind(program.SourceExe);
 
+    /// <summary>Mesma checagem, direto de um arquivo (antes de existir um <see cref="ProgramEntry"/>).</summary>
+    public static string? Check(string exePath, WinPeArchitecture target) => Message(PeInfo.GetKind(exePath), target);
+
+    /// <summary>Rótulo curto direto de um arquivo.</summary>
+    public static string Label(string exePath, WinPeArchitecture target) => LabelOf(PeInfo.GetKind(exePath), target);
+
     /// <summary>
     /// Mensagem de incompatibilidade (para mostrar ao usuário) ou null se roda / não dá para saber. Nunca é erro: o usuário pode
     /// ter um motivo (ex.: vai adicionar o WOW64 depois), então é só aviso.
@@ -18,7 +24,11 @@ public static class ProgramCompatibility
     public static string? Check(ProgramEntry program, WinPeArchitecture target)
     {
         ArgumentNullException.ThrowIfNull(program);
-        var kind = KindOf(program);
+        return Message(KindOf(program), target);
+    }
+
+    private static string? Message(ExecutableKind kind, WinPeArchitecture target)
+    {
         return (kind, target) switch
         {
             (ExecutableKind.X86, WinPeArchitecture.X64) =>
@@ -40,9 +50,10 @@ public static class ProgramCompatibility
     }
 
     /// <summary>Rótulo curto para listas ("64 bits", "32 bits ⚠"); vazio para scripts/desconhecido.</summary>
-    public static string Label(ProgramEntry program, WinPeArchitecture target)
+    public static string Label(ProgramEntry program, WinPeArchitecture target) => LabelOf(KindOf(program), target);
+
+    private static string LabelOf(ExecutableKind kind, WinPeArchitecture target)
     {
-        var kind = KindOf(program);
         var text = kind switch
         {
             ExecutableKind.X86 => "32 bits",
@@ -50,6 +61,6 @@ public static class ProgramCompatibility
             ExecutableKind.Arm64 => "ARM64",
             _ => string.Empty,
         };
-        return text.Length > 0 && Check(program, target) is not null ? text + " ⚠" : text;
+        return text.Length > 0 && Message(kind, target) is not null ? text + " ⚠" : text;
     }
 }

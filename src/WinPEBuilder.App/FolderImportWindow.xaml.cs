@@ -130,11 +130,10 @@ public partial class FolderImportWindow : Window
         foreach (var file in scan.Files)
         {
             // programa que não executa neste WinPE (ex.: 32 bits no WinPE de 64 bits) vem desmarcado
-            var probe = new ProgramEntry { Name = "x", SourceExe = file };
-            var compatible = ProgramCompatibility.Check(probe, _architecture) is null;
+            var compatible = ProgramCompatibility.Check(file, _architecture) is null;
             skipped += compatible ? 0 : 1;
             _rows.Add(new ExeRow(file, Path.GetRelativePath(root, file), ProgramScanner.SuggestName(file),
-                ProgramCompatibility.Label(probe, _architecture), include: compatible));
+                ProgramCompatibility.Label(file, _architecture), include: compatible));
         }
 
         var mb = bytes / (1024.0 * 1024);
@@ -187,64 +186,16 @@ public partial class FolderImportWindow : Window
     {
         Grid.CommitEdit(System.Windows.Controls.DataGridEditingUnit.Row, true);
 
-        if (string.IsNullOrEmpty(_root))
+        var rows = _rows.Where(r => r.Include).Select(r => new IntakeRow(r.FullPath, r.Name, r.Desktop, r.StartMenu)).ToList();
+        var result = ProgramIntake.FromFolder(
+            rows, _root, CategoryBox.Text, ShowFolderCheck.IsChecked == true ? FolderNameBox.Text : null, _existingIds);
+        if (!result.IsOk)
         {
-            Warn("Escolha primeiro uma pasta válida.");
+            Warn(string.Join(Environment.NewLine, result.Problems));
             return;
         }
 
-        var chosen = _rows.Where(r => r.Include).ToList();
-        if (chosen.Count == 0)
-        {
-            Warn("Marque pelo menos um programa.");
-            return;
-        }
-
-        var showFolder = ShowFolderCheck.IsChecked == true;
-        var folderName = FolderNameBox.Text.Trim();
-        if (showFolder && folderName.Length == 0)
-        {
-            Warn("Informe o nome da pasta que aparecerá na área de trabalho.");
-            return;
-        }
-
-        var category = string.IsNullOrWhiteSpace(CategoryBox.Text) ? ProgramEntry.DefaultCategory : CategoryBox.Text.Trim();
-        var ids = _existingIds.ToList();
-        var results = new List<ProgramEntry>();
-        var problems = new List<string>();
-        foreach (var row in chosen)
-        {
-            var name = row.Name.Trim();
-            if (!row.Desktop && !row.StartMenu && !showFolder)
-            {
-                problems.Add($"\"{(name.Length == 0 ? row.RelativePath : name)}\": escolha menu Iniciar, área de trabalho ou a pasta da área de trabalho.");
-            }
-
-            var id = ProgramEntry.MakeId(name, ids);
-            ids.Add(id);
-            results.Add(new ProgramEntry
-            {
-                Id = id,
-                Name = name,
-                Category = category,
-                SourceExe = row.FullPath,
-                SourceRoot = _root,
-                CopyFolder = true,
-                ShowOnDesktop = row.Desktop,
-                ShowInStartMenu = row.StartMenu,
-                DesktopFolder = showFolder ? folderName : string.Empty,
-            });
-        }
-
-        // Ids já são únicos (MakeId); a validação cobre nome, categoria, tamanhos de texto e pasta protegida.
-        problems.AddRange(ProgramEntry.Validate(results));
-        if (problems.Count > 0)
-        {
-            Warn(string.Join(Environment.NewLine, problems.Distinct()));
-            return;
-        }
-
-        Results = results;
+        Results = result.Entries;
         DialogResult = true;
     }
 

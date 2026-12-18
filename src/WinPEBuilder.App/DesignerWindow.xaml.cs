@@ -700,8 +700,6 @@ public partial class DesignerWindow : Window
 
     // ==== adicionar =============================================================================================
 
-    private static readonly string[] ProgramExtensions = [".exe", ".cmd", ".bat", ".com"];
-
     private void AddDropped(string[] paths, DesktopSlot slot)
     {
         DesktopSlot? at = slot;
@@ -716,7 +714,7 @@ public partial class DesignerWindow : Window
                     results = dialog.Results;
                 }
             }
-            else if (File.Exists(path) && ProgramExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
+            else if (ProgramIntake.IsProgramFile(path))
             {
                 var dialog = new ProgramWindow(null, _model.Categories, _model.Ids, path, _architecture) { Owner = this };
                 if (dialog.ShowDialog() == true && dialog.Result is not null)
