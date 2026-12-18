@@ -26,7 +26,7 @@ public sealed class WinPeBuildService(
     private sealed record BuildStep(string Name, Func<Task> Execute);
 
     /// <summary>Estado de uma geração em andamento.</summary>
-    private sealed class BuildRun(BuildOptions options, AdkInstall kit, BuildLayout layout, ImageMount image, Action<string> log, CancellationToken ct)
+    private sealed class BuildRun(BuildOptions options, AdkInstall kit, BuildLayout layout, ImageMount image, IBaseImageSource source, Action<string> log, CancellationToken ct)
     {
         public BuildOptions Options { get; } = options;
         public AdkInstall Kit { get; } = kit;
@@ -34,6 +34,7 @@ public sealed class WinPeBuildService(
         public Action<string> Log { get; } = log;
         public CancellationToken Ct { get; } = ct;
         public ImageMount Image { get; } = image;
+        public IBaseImageSource Source { get; } = source;
     }
 
     public async Task BuildAsync(BuildOptions options, IProgress<BuildProgress> progress, Action<string> log, CancellationToken cancellationToken)
@@ -59,9 +60,10 @@ public sealed class WinPeBuildService(
         }
 
         CheckFilesFolder(options);
-        var kit = ResolveKit(options);
+        var source = BaseImageSources.For(options.Source, _isoRoot);
+        var kit = source.ResolveKit(locator, options);
         var layout = new BuildLayout(Path.GetFullPath(options.WorkDirectory));
-        var run = new BuildRun(options, kit, layout, new ImageMount(runner, kit, layout.Mount, log), log, cancellationToken);
+        var run = new BuildRun(options, kit, layout, new ImageMount(runner, kit, layout.Mount, log), source, log, cancellationToken);
         var steps = PlanSteps(run);
 
         try
@@ -85,26 +87,6 @@ public sealed class WinPeBuildService(
 
     // ---- planejamento -------------------------------------------------------------------------------
 
-    private AdkInstall ResolveKit(BuildOptions options)
-    {
-        if (options.Source == WinPeSourceKind.Adk)
-        {
-            var kit = locator.FindWinPe(options.Architecture)
-                ?? throw new BuildException(
-                    $"O WinPE add-on do ADK para {options.Architecture.ToDisplayName()} não está instalado. Instale-o na seção Requisitos"
-                    + (options.Architecture == WinPeArchitecture.X86 ? " (32 bits exige o ADK do Windows 10 2004) ou use a fonte \"boot.wim de uma ISO\"." : "."));
-            if (!kit.HasDeploymentTools)
-            {
-                throw new BuildException($"A instalação do ADK em {kit.KitsRoot} está sem o recurso Deployment Tools (DISM/oscdimg). Reinstale o ADK.");
-            }
-
-            return kit;
-        }
-
-        return locator.FindDeploymentTools()
-            ?? throw new BuildException("O Deployment Tools do ADK (DISM + oscdimg) não está instalado. Instale-o na seção Requisitos.");
-    }
-
     private List<BuildStep> PlanSteps(BuildRun run)
     {
         var o = run.Options;
@@ -113,20 +95,13 @@ public sealed class WinPeBuildService(
             new("Preparando a pasta de trabalho", () => PrepareWorkDirectoryAsync(run)),
         };
 
-        if (o.Programs.Count > 0 && o.Source != WinPeSourceKind.Adk)
+        if (run.Source.LauncherNotice(o) is { } notice)
         {
-            run.Log("Aviso: com a origem \"boot.wim de uma ISO\" não há .NET no WinPE, então o launcher (área de trabalho/menu Iniciar) "
-                + $"não será instalado. Os programas ficam em %ARQUIVOS%\\{ProgramStaging.ProgramsFolderName} (unidade {StartnetScript.DriveLetter}:).");
+            run.Log(notice);
         }
 
-        if (o.Source == WinPeSourceKind.Adk)
-        {
-            steps.Add(new("Criando a base do WinPE (copype)", () => CopypeAsync(run)));
-        }
-        else
-        {
-            steps.Add(new("Extraindo o boot.wim da ISO", () => ExtractFromIsoAsync(run)));
-        }
+        steps.Add(new(run.Source.CreateStepName, () => run.Source.CreateAsync(
+            new BaseImageContext(run.Options, run.Kit, run.Layout, runner, run.Log, run.Ct))));
 
         steps.Add(new("Montando o boot.wim", () => MountAsync(run)));
 
@@ -191,80 +166,7 @@ public sealed class WinPeBuildService(
             Directory.CreateDirectory(parent);
         }
 
-        if (run.Options.Source == WinPeSourceKind.BootWimFromIso)
-        {
-            // O copype cria a pasta sozinho; no modo ISO nós mesmos criamos o mesmo layout.
-            Directory.CreateDirectory(run.Layout.Media);
-            Directory.CreateDirectory(run.Layout.Mount);
-            Directory.CreateDirectory(run.Layout.FwFiles);
-        }
-    }
-
-    private async Task CopypeAsync(BuildRun run)
-    {
-        var command = CommandSpec.Cmd(
-            run.Kit.CopypeCmd,
-            $"{run.Options.Architecture.ToAdkName()} {CommandSpec.Quote(run.Layout.WorkDirectory)}",
-            run.Kit.BuildEnvironment());
-        await ExecuteAsync(run, command, "copype").ConfigureAwait(false);
-
-        if (!File.Exists(run.Layout.BootWim))
-        {
-            throw new BuildException("O copype terminou sem criar media\\sources\\boot.wim. Veja o log.");
-        }
-    }
-
-    private async Task ExtractFromIsoAsync(BuildRun run)
-    {
-        var iso = run.Options.SourceIsoPath!;
-        var drive = await MountIsoAsync(run, iso).ConfigureAwait(false);
-        try
-        {
-            var root = _isoRoot(drive);
-            var sourceWim = Path.Combine(root, "sources", "boot.wim");
-            if (!File.Exists(sourceWim))
-            {
-                throw new BuildException("A ISO não tem sources\\boot.wim — não é uma ISO de instalação do Windows.");
-            }
-
-            var expectedEfi = run.Options.Architecture == WinPeArchitecture.X64 ? "bootx64.efi" : "bootia32.efi";
-            if (!File.Exists(Path.Combine(root, "efi", "boot", expectedEfi)))
-            {
-                run.Log($"AVISO: a ISO não tem efi\\boot\\{expectedEfi}; ela pode ser de outra arquitetura ou sem suporte a UEFI.");
-            }
-
-            run.Log("Copiando arquivos de boot (boot, efi, bootmgr)…");
-            foreach (var folder in new[] { "boot", "efi" })
-            {
-                var from = Path.Combine(root, folder);
-                if (Directory.Exists(from))
-                {
-                    FileSystemHelper.CopyDirectory(from, Path.Combine(run.Layout.Media, folder), run.Ct);
-                }
-            }
-
-            foreach (var file in new[] { "bootmgr", "bootmgr.efi" })
-            {
-                var from = Path.Combine(root, file);
-                if (File.Exists(from))
-                {
-                    var to = Path.Combine(run.Layout.Media, file);
-                    File.Copy(from, to, overwrite: true);
-                    File.SetAttributes(to, FileAttributes.Normal);
-                }
-            }
-
-            Directory.CreateDirectory(run.Layout.SourcesDirectory);
-            // Índice 1 do boot.wim de instalação = WinPE puro (o índice 2 é o Setup). /Bootable marca-o como o de boot.
-            await DismAsync(
-                run,
-                $"/Export-Image /SourceImageFile:{CommandSpec.Quote(sourceWim)} /SourceIndex:1 " +
-                $"/DestinationImageFile:{CommandSpec.Quote(run.Layout.BootWim)} /Compress:max /Bootable").ConfigureAwait(false);
-        }
-        finally
-        {
-            await DismountIsoAsync(run, iso).ConfigureAwait(false);
-        }
+        run.Source.PrepareLayout(run.Layout);
     }
 
     private Task MountAsync(BuildRun run) => run.Image.MountAsync(run.Layout.BootWim, run.Ct);
@@ -460,40 +362,4 @@ public sealed class WinPeBuildService(
 
     private Task ExecuteAsync(BuildRun run, CommandSpec command, string toolName) =>
         ToolExecution.ExecuteAsync(runner, command, toolName, run.Log, run.Ct);
-
-    // ---- ISO montada ----------------------------------------------------------------------------------
-
-    private static string PsQuote(string value) => "'" + value.Replace("'", "''") + "'";
-
-    private async Task<char> MountIsoAsync(BuildRun run, string iso)
-    {
-        var lines = new List<string>();
-        var script = $"(Mount-DiskImage -ImagePath {PsQuote(iso)} -PassThru | Get-Volume).DriveLetter";
-        var command = new CommandSpec("powershell.exe", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"{script}\"");
-        run.Log("> " + command);
-        var exit = await runner.RunAsync(command, lines.Add, run.Ct).ConfigureAwait(false);
-        var letter = lines.Select(l => l.Trim()).FirstOrDefault(l => l.Length == 1 && char.IsLetter(l[0]));
-        if (exit != 0 || letter is null)
-        {
-            throw new BuildException($"Não foi possível montar a ISO.{Environment.NewLine}{string.Join(Environment.NewLine, lines)}");
-        }
-
-        return letter[0];
-    }
-
-    private async Task DismountIsoAsync(BuildRun run, string iso)
-    {
-        try
-        {
-            var script = $"Dismount-DiskImage -ImagePath {PsQuote(iso)} | Out-Null";
-            await runner.RunAsync(
-                new CommandSpec("powershell.exe", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"{script}\""),
-                line => ToolExecution.LogLine(run.Log, line),
-                CancellationToken.None).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
-        {
-            run.Log("Aviso ao desmontar a ISO: " + ex.Message);
-        }
-    }
 }

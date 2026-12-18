@@ -360,6 +360,41 @@ public sealed class BuildServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task IsoSource_WithoutDeploymentTools_GivesFriendlyMessage_AndTouchesNothing()
+    {
+        var iso = Path.Combine(_temp, "win.iso");
+        Touch(iso);
+        var runner = new ScriptedRunner(_ => (0, []));
+        var service = new WinPeBuildService(runner, new AdkLocator([Path.Combine(_temp, "vazio")]), WorkRoot);
+        var options = Options() with { Source = WinPeSourceKind.BootWimFromIso, SourceIsoPath = iso };
+
+        var ex = await Assert.ThrowsAsync<BuildException>(() => service.BuildAsync(options, NoProgress, _ => { }, CancellationToken.None));
+
+        Assert.Contains("Deployment Tools", ex.Message);
+        Assert.Empty(runner.Commands);
+    }
+
+    [Fact]
+    public async Task AdkSource_ReportsItsCreateStep_AndNoIsoStep()
+    {
+        var kit = FakeKit(WinPeArchitecture.X64);
+        var options = Options();
+        var steps = new List<string>();
+        var runner = new ScriptedRunner(c => FakeCopype(c, options.WorkDirectory));
+        var service = new WinPeBuildService(runner, new AdkLocator([kit.KitsRoot]), WorkRoot);
+
+        await service.BuildAsync(options, new SyncProgress<BuildProgress>(p => steps.Add(p.Message)), _ => { }, CancellationToken.None);
+
+        Assert.Contains("Criando a base do WinPE (copype)", steps);
+        Assert.DoesNotContain("Extraindo o boot.wim da ISO", steps);
+    }
+
+    private sealed class SyncProgress<T>(Action<T> handler) : IProgress<T>
+    {
+        public void Report(T value) => handler(value);
+    }
+
+    [Fact]
     public async Task ProgressNoise_IsFilteredFromLog()
     {
         // O filtro é interno; verificamos indiretamente via log de uma execução com saída ruidosa.
