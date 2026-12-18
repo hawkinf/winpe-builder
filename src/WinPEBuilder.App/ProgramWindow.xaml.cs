@@ -15,15 +15,17 @@ public partial class ProgramWindow : Window
     private bool _nameEditedByUser;
     private int _sizeVersion;
     private readonly WinPeArchitecture _architecture;
+    private readonly bool _wow64;
 
     /// <summary>Preenchido quando o usuário confirma com OK.</summary>
     public ProgramEntry? Result { get; private set; }
 
     public ProgramWindow(ProgramEntry? existing, IEnumerable<string> categories, IEnumerable<string> allIds, string? initialExe = null,
-        WinPeArchitecture architecture = WinPeArchitecture.X64)
+        WinPeArchitecture architecture = WinPeArchitecture.X64, bool wow64 = false)
     {
         InitializeComponent();
         _architecture = architecture;
+        _wow64 = wow64;
         _existing = existing;
         _otherIds = [.. allIds.Where(id => !string.Equals(id, existing?.Id, StringComparison.OrdinalIgnoreCase))];
 
@@ -153,7 +155,7 @@ public partial class ProgramWindow : Window
             return string.Empty;
         }
 
-        var message = ProgramCompatibility.Check(path, _architecture);
+        var message = ProgramCompatibility.Check(path, _architecture, _wow64);
         return message is null ? string.Empty : "\n⚠ Este programa " + message;
     }
 
@@ -211,7 +213,7 @@ public partial class ProgramWindow : Window
         }
 
         var entry = result.Entries[0];
-        if (ProgramCompatibility.Check(entry, _architecture) is { } incompatible &&
+        if (ProgramCompatibility.Check(entry, _architecture, _wow64) is { } incompatible &&
             MessageBox.Show(this, "Este programa " + incompatible + "\n\nAdicionar mesmo assim?", "Programa incompatível",
                 MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
         {

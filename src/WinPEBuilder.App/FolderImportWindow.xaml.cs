@@ -52,14 +52,16 @@ public partial class FolderImportWindow : Window
     private string _root = string.Empty;
     private int _scanVersion;
     private readonly WinPeArchitecture _architecture;
+    private readonly bool _wow64;
 
     /// <summary>Programas a adicionar (preenchido com OK).</summary>
     public IReadOnlyList<ProgramEntry> Results { get; private set; } = [];
 
-    public FolderImportWindow(IEnumerable<string> existingIds, string? initialFolder = null, WinPeArchitecture architecture = WinPeArchitecture.X64)
+    public FolderImportWindow(IEnumerable<string> existingIds, string? initialFolder = null, WinPeArchitecture architecture = WinPeArchitecture.X64, bool wow64 = false)
     {
         InitializeComponent();
         _architecture = architecture;
+        _wow64 = wow64;
         _existingIds = [.. existingIds];
         Grid.ItemsSource = _rows;
         InfoText.Text = "Escolha uma pasta (ex.: a pasta de um programa portátil ou de um pacote de ferramentas).";
@@ -130,10 +132,10 @@ public partial class FolderImportWindow : Window
         foreach (var file in scan.Files)
         {
             // programa que não executa neste WinPE (ex.: 32 bits no WinPE de 64 bits) vem desmarcado
-            var compatible = ProgramCompatibility.Check(file, _architecture) is null;
+            var compatible = ProgramCompatibility.Check(file, _architecture, _wow64) is null;
             skipped += compatible ? 0 : 1;
             _rows.Add(new ExeRow(file, Path.GetRelativePath(root, file), ProgramScanner.SuggestName(file),
-                ProgramCompatibility.Label(file, _architecture), include: compatible));
+                ProgramCompatibility.Label(file, _architecture, _wow64), include: compatible));
         }
 
         var mb = bytes / (1024.0 * 1024);

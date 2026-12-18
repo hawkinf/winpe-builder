@@ -112,6 +112,11 @@ public sealed class WinPeBuildService(
 
         steps.Add(new("Aplicando ajustes (teclado, espaço temporário)", () => ConfigureAsync(run)));
 
+        if (o.Wow64Enabled)
+        {
+            steps.Add(new("Adicionando o WOW64 (programas de 32 bits)", () => AddWow64Async(run)));
+        }
+
         if (o.EffectiveFilesMode != FilesMode.None || o.InstallLauncher)
         {
             steps.Add(new("Criando o script de inicialização (startnet.cmd)", () => WriteStartnetAsync(run)));
@@ -210,6 +215,9 @@ public sealed class WinPeBuildService(
             await DismAsync(run, $"/Image:{CommandSpec.Quote(run.Layout.Mount)} /Set-ScratchSpace:{o.ScratchSpaceMb}").ConfigureAwait(false);
         }
     }
+
+    private Task AddWow64Async(BuildRun run) =>
+        new Wow64.Wow64Installer(runner, run.Kit, _isoRoot).InstallAsync(run.Options.Wow64IsoPath!, run.Layout, run.Log, run.Ct);
 
     private Task UnmountAsync(BuildRun run) => run.Image.CommitAsync(run.Ct);
 

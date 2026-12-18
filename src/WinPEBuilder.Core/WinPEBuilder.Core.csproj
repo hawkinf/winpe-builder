@@ -7,6 +7,15 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="WinPEBuilder.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Lista de arquivos do WOW64 (do PhoenixPE, MIT): lida em tempo de execucao pelo Wow64Files. -->
+    <EmbeddedResource Include="Build\Wow64\Wow64Files.txt" LogicalName="Wow64Files.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Leitor de cabecalho PE compartilhado com o launcher (mesmo codigo, mesma resposta). -->
     <Compile Include="..\WinPEBuilder.Launcher\Model\PeInfo.cs" Link="Shared\PeInfo.cs" />
     <!-- Regras de pasta/menu Iniciar: UMA fonte para o editor (Core) e para o WinPE (launcher). -->

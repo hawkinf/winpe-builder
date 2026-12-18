@@ -12,23 +12,29 @@ public static class ProgramCompatibility
     public static ExecutableKind KindOf(ProgramEntry program) => PeInfo.GetKind(program.SourceExe);
 
     /// <summary>Mesma checagem, direto de um arquivo (antes de existir um <see cref="ProgramEntry"/>).</summary>
-    public static string? Check(string exePath, WinPeArchitecture target) => Message(PeInfo.GetKind(exePath), target);
+    public static string? Check(string exePath, WinPeArchitecture target, bool wow64 = false) => Message(PeInfo.GetKind(exePath), target, wow64);
 
     /// <summary>Rótulo curto direto de um arquivo.</summary>
-    public static string Label(string exePath, WinPeArchitecture target) => LabelOf(PeInfo.GetKind(exePath), target);
+    public static string Label(string exePath, WinPeArchitecture target, bool wow64 = false) => LabelOf(PeInfo.GetKind(exePath), target, wow64);
 
     /// <summary>
     /// Mensagem de incompatibilidade (para mostrar ao usuário) ou null se roda / não dá para saber. Nunca é erro: o usuário pode
     /// ter um motivo (ex.: vai adicionar o WOW64 depois), então é só aviso.
     /// </summary>
-    public static string? Check(ProgramEntry program, WinPeArchitecture target)
+    public static string? Check(ProgramEntry program, WinPeArchitecture target, bool wow64 = false)
     {
         ArgumentNullException.ThrowIfNull(program);
-        return Message(KindOf(program), target);
+        return Message(KindOf(program), target, wow64);
     }
 
-    private static string? Message(ExecutableKind kind, WinPeArchitecture target)
+    private static string? Message(ExecutableKind kind, WinPeArchitecture target, bool wow64)
     {
+        // Com o WOW64 adicionado, o WinPE de 64 bits executa programas de 32 bits.
+        if (wow64 && kind == ExecutableKind.X86 && target == WinPeArchitecture.X64)
+        {
+            return null;
+        }
+
         return (kind, target) switch
         {
             (ExecutableKind.X86, WinPeArchitecture.X64) =>
@@ -43,16 +49,16 @@ public static class ProgramCompatibility
     }
 
     /// <summary>Um aviso por programa incompatível ("Nome: é um programa de 32 bits…").</summary>
-    public static IReadOnlyList<string> Warnings(IReadOnlyList<ProgramEntry> programs, WinPeArchitecture target)
+    public static IReadOnlyList<string> Warnings(IReadOnlyList<ProgramEntry> programs, WinPeArchitecture target, bool wow64 = false)
     {
         ArgumentNullException.ThrowIfNull(programs);
-        return [.. programs.Select(p => (p, message: Check(p, target))).Where(x => x.message is not null).Select(x => $"{x.p.Name}: {x.message}")];
+        return [.. programs.Select(p => (p, message: Check(p, target, wow64))).Where(x => x.message is not null).Select(x => $"{x.p.Name}: {x.message}")];
     }
 
     /// <summary>Rótulo curto para listas ("64 bits", "32 bits ⚠"); vazio para scripts/desconhecido.</summary>
-    public static string Label(ProgramEntry program, WinPeArchitecture target) => LabelOf(KindOf(program), target);
+    public static string Label(ProgramEntry program, WinPeArchitecture target, bool wow64 = false) => LabelOf(KindOf(program), target, wow64);
 
-    private static string LabelOf(ExecutableKind kind, WinPeArchitecture target)
+    private static string LabelOf(ExecutableKind kind, WinPeArchitecture target, bool wow64)
     {
         var text = kind switch
         {
@@ -61,6 +67,6 @@ public static class ProgramCompatibility
             ExecutableKind.Arm64 => "ARM64",
             _ => string.Empty,
         };
-        return text.Length > 0 && Message(kind, target) is not null ? text + " ⚠" : text;
+        return text.Length > 0 && Message(kind, target, wow64) is not null ? text + " ⚠" : text;
     }
 }

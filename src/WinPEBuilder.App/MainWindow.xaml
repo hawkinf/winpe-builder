@@ -81,6 +81,18 @@
                             <Button x:Name="IsoBrowseButton" Grid.Column="1" Content="Procurar…" Margin="8,0,0,0" Click="IsoBrowseButton_Click"/>
                         </Grid>
                         <TextBlock x:Name="SourceHint" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="Gray"/>
+                        <CheckBox x:Name="Wow64Check" Margin="0,10,0,0" Content="Permitir programas de 32 bits no WinPE de 64 bits (WOW64) — EXPERIMENTAL" Click="Option_Changed"
+                                  ToolTip="O WinPE de 64 bits não executa programas de 32 bits. Marque para copiar o WOW64 de uma ISO do Windows 64 bits da MESMA versão."/>
+                        <Grid x:Name="Wow64Panel" Margin="0,4,0,0" IsEnabled="False">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="Wow64IsoBox" VerticalContentAlignment="Center" ToolTip="ISO de instalação do Windows 64 bits, da mesma versão do WinPE (ex.: Windows 11 24H2 para o ADK atual)"/>
+                            <Button x:Name="Wow64BrowseButton" Grid.Column="1" Content="Procurar…" Margin="8,0,0,0" Click="Wow64BrowseButton_Click"/>
+                        </Grid>
+                        <TextBlock x:Name="Wow64Hint" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="Gray"
+                                   Text="EXPERIMENTAL: copiado de uma ISO do Windows 64 bits da MESMA versão do WinPE (a versão é conferida). Programas de console de 32 bits rodam; programas gráficos de 32 bits podem não iniciar (faltam DLLs na cópia mínima). Aumenta a imagem em ~80 MB."/>
                     </StackPanel>
                 </GroupBox>
 

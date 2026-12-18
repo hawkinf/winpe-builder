@@ -52,6 +52,8 @@ public partial class MainWindow : Window
 
     private WinPeArchitecture SelectedArchitecture => ArchX86Radio.IsChecked == true ? WinPeArchitecture.X86 : WinPeArchitecture.X64;
 
+    private bool Wow64Enabled => Wow64Check.IsChecked == true && SelectedArchitecture == WinPeArchitecture.X64;
+
     private WinPeSourceKind SelectedSource => SourceIsoRadio.IsChecked == true ? WinPeSourceKind.BootWimFromIso : WinPeSourceKind.Adk;
 
     /// <summary>Launcher compilado junto com o app (pasta launcher ao lado do .exe).</summary>
@@ -118,6 +120,8 @@ public partial class MainWindow : Window
         _layout = new Dictionary<string, DesktopSlot>(s.DesktopLayout);
         _menuOrder = [.. s.StartMenuOrder];
         _wallpaper = s.Wallpaper ?? new WallpaperSettings();
+        Wow64Check.IsChecked = !string.IsNullOrWhiteSpace(s.Wow64IsoPath);
+        Wow64IsoBox.Text = s.Wow64IsoPath;
         RefreshPrograms();
         _lastOutputDefault = DefaultOutputPath(s.Architecture);
         OutputBox.Text = string.IsNullOrWhiteSpace(s.OutputIsoPath) ? _lastOutputDefault : s.OutputIsoPath;
@@ -138,11 +142,18 @@ public partial class MainWindow : Window
         DesktopLayout = _layout,
         StartMenuOrder = [.. _menuOrder],
         Wallpaper = _wallpaper,
+        Wow64IsoPath = Wow64Enabled ? Wow64IsoBox.Text.Trim() : string.Empty,
     };
 
     /// <summary>Monta as opções de geração a partir da tela; null (com mensagem) se algo estiver inválido.</summary>
     private BuildOptions? ReadOptions()
     {
+        if (Wow64Enabled && string.IsNullOrWhiteSpace(Wow64IsoBox.Text))
+        {
+            ShowError("Marcado \"Permitir programas de 32 bits (WOW64)\": selecione a ISO do Windows 64 bits (mesma versão do WinPE) ou desmarque a opção.");
+            return null;
+        }
+
         var s = CollectSettings();
         var request = BuildRequest.FromSettings(s, _paths.WorkDirectory(s.Architecture), LauncherPath);
         if (request.Options is null)
@@ -275,6 +286,13 @@ public partial class MainWindow : Window
         ComponentsPanel.IsEnabled = !useIso;
 
         var arch = SelectedArchitecture;
+        Wow64Check.IsEnabled = arch == WinPeArchitecture.X64;
+        if (arch != WinPeArchitecture.X64)
+        {
+            Wow64Check.IsChecked = false;
+        }
+
+        Wow64Panel.IsEnabled = Wow64Enabled;
         if (useIso)
         {
             SourceHint.Text = "Usa o boot.wim da ISO (WinPE básico, sem pacotes opcionais). Ainda precisa do Deployment Tools para gerar a ISO. "
@@ -322,7 +340,7 @@ public partial class MainWindow : Window
     private void RefreshPrograms(int selectIndex = -1)
     {
         ProgramsList.ItemsSource = _programs
-            .Select(p => new ProgramRow(p.Name, p.Category, DescribeWhere(p), ProgramCompatibility.Label(p, SelectedArchitecture),
+            .Select(p => new ProgramRow(p.Name, p.Category, DescribeWhere(p), ProgramCompatibility.Label(p, SelectedArchitecture, Wow64Enabled),
                 File.Exists(p.SourceExe) ? p.SourceExe : "✖ não encontrado: " + p.SourceExe))
             .ToList();
         if (selectIndex >= 0 && selectIndex < _programs.Count)
@@ -408,7 +426,7 @@ public partial class MainWindow : Window
 
     private void ProgramAddButton_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new ProgramWindow(null, _programs.Select(p => p.Category), _programs.Select(p => p.Id), architecture: SelectedArchitecture) { Owner = this };
+        var dialog = new ProgramWindow(null, _programs.Select(p => p.Category), _programs.Select(p => p.Id), architecture: SelectedArchitecture, wow64: Wow64Enabled) { Owner = this };
         if (dialog.ShowDialog() == true && dialog.Result is not null)
         {
             _programs.Add(dialog.Result);
@@ -418,7 +436,7 @@ public partial class MainWindow : Window
 
     private void DesignerButton_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new DesignerWindow(_programs, _layout, _menuOrder, _wallpaper, SelectedArchitecture) { Owner = this };
+        var dialog = new DesignerWindow(_programs, _layout, _menuOrder, _wallpaper, SelectedArchitecture, Wow64Enabled) { Owner = this };
         dialog.ShowDialog();
         if (!dialog.Saved)
         {
@@ -434,7 +452,7 @@ public partial class MainWindow : Window
 
     private void ProgramAddFolderButton_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new FolderImportWindow(_programs.Select(p => p.Id), architecture: SelectedArchitecture) { Owner = this };
+        var dialog = new FolderImportWindow(_programs.Select(p => p.Id), architecture: SelectedArchitecture, wow64: Wow64Enabled) { Owner = this };
         if (dialog.ShowDialog() == true && dialog.Results.Count > 0)
         {
             _programs.AddRange(dialog.Results);
@@ -460,7 +478,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var dialog = new ProgramWindow(_programs[index], _programs.Select(p => p.Category), _programs.Select(p => p.Id), architecture: SelectedArchitecture) { Owner = this };
+        var dialog = new ProgramWindow(_programs[index], _programs.Select(p => p.Category), _programs.Select(p => p.Id), architecture: SelectedArchitecture, wow64: Wow64Enabled) { Owner = this };
         if (dialog.ShowDialog() == true && dialog.Result is not null)
         {
             _programs[index] = dialog.Result;
@@ -479,6 +497,15 @@ public partial class MainWindow : Window
     }
 
     // ---- escolha de arquivos --------------------------------------------------------------------------
+
+    private void Wow64BrowseButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog { Filter = "ISO do Windows 64 bits (*.iso)|*.iso", Title = "ISO do Windows 64 bits (mesma versão do WinPE) para o WOW64" };
+        if (dialog.ShowDialog(this) == true)
+        {
+            Wow64IsoBox.Text = dialog.FileName;
+        }
+    }
 
     private void IsoBrowseButton_Click(object sender, RoutedEventArgs e)
     {

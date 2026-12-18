@@ -26,6 +26,7 @@ public partial class DesignerWindow : Window
 
     private readonly DesignerModel _model;
     private readonly WinPeArchitecture _architecture;
+    private readonly bool _wow64;
     private readonly Dictionary<string, Border> _desktopIcons = new();
     private readonly Dictionary<string, Border> _folderIcons = new(StringComparer.OrdinalIgnoreCase);
     private readonly Border _highlight;
@@ -66,10 +67,11 @@ public partial class DesignerWindow : Window
     public WallpaperSettings Wallpaper => _model.Wallpaper;
 
     public DesignerWindow(IEnumerable<ProgramEntry> programs, IReadOnlyDictionary<string, DesktopSlot>? layout, IEnumerable<string>? menuOrder = null,
-        WallpaperSettings? wallpaper = null, WinPeArchitecture architecture = WinPeArchitecture.X64)
+        WallpaperSettings? wallpaper = null, WinPeArchitecture architecture = WinPeArchitecture.X64, bool wow64 = false)
     {
         InitializeComponent();
         _architecture = architecture;
+        _wow64 = wow64;
         _model = new DesignerModel(programs, layout, menuOrder, wallpaper);
         _highlight = new Border
         {
@@ -188,10 +190,10 @@ public partial class DesignerWindow : Window
 
     private static ImageSource IconFor(ProgramEntry program) => ShellIcon.Get(program.SourceExe);
 
-    private bool Incompatible(ProgramEntry program) => ProgramCompatibility.Check(program, _architecture) is not null;
+    private bool Incompatible(ProgramEntry program) => ProgramCompatibility.Check(program, _architecture, _wow64) is not null;
 
     private string ProgramTooltip(ProgramEntry program) =>
-        ProgramCompatibility.Check(program, _architecture) is { } message ? program.SourceExe + "\n⚠ Este programa " + message : program.SourceExe;
+        ProgramCompatibility.Check(program, _architecture, _wow64) is { } message ? program.SourceExe + "\n⚠ Este programa " + message : program.SourceExe;
 
     private Border BuildDesktopIcon(DesktopItem item)
     {
@@ -263,7 +265,7 @@ public partial class DesignerWindow : Window
     }
 
     private string DescribeWithArch(ProgramEntry p) =>
-        ProgramCompatibility.Check(p, _architecture) is null ? Describe(p) : "⚠ " + ProgramCompatibility.Label(p, _architecture).Replace(" ⚠", string.Empty) + " — não executa neste WinPE   |   " + Describe(p);
+        ProgramCompatibility.Check(p, _architecture, _wow64) is null ? Describe(p) : "⚠ " + ProgramCompatibility.Label(p, _architecture, _wow64).Replace(" ⚠", string.Empty) + " — não executa neste WinPE   |   " + Describe(p);
 
     // ==== janela de pasta ========================================================================================
 
@@ -713,7 +715,7 @@ public partial class DesignerWindow : Window
             IReadOnlyList<ProgramEntry> results = [];
             if (Directory.Exists(path))
             {
-                var dialog = new FolderImportWindow(_model.Ids, path, _architecture) { Owner = this };
+                var dialog = new FolderImportWindow(_model.Ids, path, _architecture, _wow64) { Owner = this };
                 if (dialog.ShowDialog() == true)
                 {
                     results = dialog.Results;
@@ -721,7 +723,7 @@ public partial class DesignerWindow : Window
             }
             else if (ProgramIntake.IsProgramFile(path))
             {
-                var dialog = new ProgramWindow(null, _model.Categories, _model.Ids, path, _architecture) { Owner = this };
+                var dialog = new ProgramWindow(null, _model.Categories, _model.Ids, path, _architecture, _wow64) { Owner = this };
                 if (dialog.ShowDialog() == true && dialog.Result is not null)
                 {
                     results = [dialog.Result];
@@ -739,7 +741,7 @@ public partial class DesignerWindow : Window
 
     private void AddProgram_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new ProgramWindow(null, _model.Categories, _model.Ids, architecture: _architecture) { Owner = this };
+        var dialog = new ProgramWindow(null, _model.Categories, _model.Ids, architecture: _architecture, wow64: _wow64) { Owner = this };
         if (dialog.ShowDialog() == true && dialog.Result is not null)
         {
             _model.Add([dialog.Result]);
@@ -749,7 +751,7 @@ public partial class DesignerWindow : Window
 
     private void AddFolder_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new FolderImportWindow(_model.Ids, architecture: _architecture) { Owner = this };
+        var dialog = new FolderImportWindow(_model.Ids, architecture: _architecture, wow64: _wow64) { Owner = this };
         if (dialog.ShowDialog() == true && dialog.Results.Count > 0)
         {
             _model.Add(dialog.Results);
@@ -790,7 +792,7 @@ public partial class DesignerWindow : Window
             return;
         }
 
-        var dialog = new ProgramWindow(program, _model.Categories, _model.Ids, architecture: _architecture) { Owner = this };
+        var dialog = new ProgramWindow(program, _model.Categories, _model.Ids, architecture: _architecture, wow64: _wow64) { Owner = this };
         if (dialog.ShowDialog() == true && dialog.Result is not null)
         {
             _model.Replace(dialog.Result);

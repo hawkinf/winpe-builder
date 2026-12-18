@@ -90,13 +90,21 @@ public sealed record BuildOptions
             ? [.. OptionalComponents, "WinPE-NetFx"]
             : OptionalComponents;
 
+    /// <summary>
+    /// ISO de um Windows 64 bits da MESMA versão do WinPE, de onde se copia o WOW64 (programas de 32 bits no WinPE de 64 bits).
+    /// Vazio = sem WOW64. Só vale para o WinPE x64.
+    /// </summary>
+    public string? Wow64IsoPath { get; init; }
+
+    public bool Wow64Enabled => !string.IsNullOrWhiteSpace(Wow64IsoPath);
+
     /// <summary>Inicia direto, sem o "Pressione qualquer tecla para iniciar do CD" no UEFI.</summary>
     public bool BootWithoutPrompt { get; init; } = true;
 
     /// <summary>
     /// Programas que NÃO vão executar neste WinPE (ex.: 32 bits num WinPE de 64 bits). Só avisos — não impedem a geração.
     /// </summary>
-    public IReadOnlyList<string> CompatibilityWarnings => ProgramCompatibility.Warnings(Programs, Architecture);
+    public IReadOnlyList<string> CompatibilityWarnings => ProgramCompatibility.Warnings(Programs, Architecture, Wow64Enabled);
 
     /// <summary>Valida as opções; devolve mensagens amigáveis (lista vazia = ok).</summary>
     public IReadOnlyList<string> Validate()
@@ -119,6 +127,19 @@ public sealed record BuildOptions
         if (FilesMode != FilesMode.None && (string.IsNullOrWhiteSpace(FilesFolder) || !Directory.Exists(FilesFolder)))
         {
             errors.Add("A pasta de arquivos escolhida não existe.");
+        }
+
+        if (Wow64Enabled)
+        {
+            if (Architecture != WinPeArchitecture.X64)
+            {
+                errors.Add("O WOW64 (programas de 32 bits) só existe no WinPE de 64 bits; desmarque-o ou escolha a arquitetura x64.");
+            }
+
+            if (!Wow64IsoPath!.EndsWith(".iso", StringComparison.OrdinalIgnoreCase) || !File.Exists(Wow64IsoPath))
+            {
+                errors.Add("Selecione a ISO do Windows 64 bits (mesma versão do WinPE) de onde o WOW64 será copiado.");
+            }
         }
 
         errors.AddRange(ProgramEntry.Validate(Programs));

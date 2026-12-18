@@ -33,6 +33,7 @@ public sealed record UserSettings
     public Dictionary<string, DesktopSlot> DesktopLayout { get; init; } = [];
     public string[] StartMenuOrder { get; init; } = [];
     public WallpaperSettings Wallpaper { get; init; } = new();
+    public string Wow64IsoPath { get; init; } = string.Empty;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -162,6 +163,11 @@ public sealed record UserSettings
         if (Source == WinPeSourceKind.BootWimFromIso && !string.IsNullOrWhiteSpace(SourceIsoPath) && !File.Exists(SourceIsoPath))
         {
             missing.Add($"ISO do Windows: {SourceIsoPath}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(Wow64IsoPath) && !File.Exists(Wow64IsoPath))
+        {
+            missing.Add($"ISO do Windows para o WOW64: {Wow64IsoPath}");
         }
 
         if (Wallpaper is { HasImage: true } && !File.Exists(Wallpaper.ImagePath))

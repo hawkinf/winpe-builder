@@ -46,6 +46,9 @@ public static class BuildRequest
                 StartMenuOrder = settings.StartMenuOrder,
                 Wallpaper = settings.Wallpaper,
                 LauncherExePath = launcherExePath,
+                Wow64IsoPath = settings.Architecture == WinPeArchitecture.X64 && !string.IsNullOrWhiteSpace(settings.Wow64IsoPath)
+                    ? Path.GetFullPath(settings.Wow64IsoPath)
+                    : null,
             };
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
