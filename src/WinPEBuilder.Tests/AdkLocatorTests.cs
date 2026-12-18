@@ -87,4 +87,42 @@ public sealed class AdkLocatorTests : IDisposable
         Assert.Equal(kit.OscdimgDirectory, env["OSCDImgRoot"]);
         Assert.StartsWith(kit.DismDirectory + ";", env["PATH"], StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public void CreateDefault_FindsAKitPassedAsPrivateRoot_AndNeverThrowsWithoutRegistry()
+    {
+        var kit = FakeKit("privado", deployment: true, WinPeArchitecture.X86);
+
+        var locator = AdkLocator.CreateDefault([kit.KitsRoot, "", "   "]);
+
+        // um ADK do sistema (registro/Program Files) pode vir antes; o que importa é que o privado também é considerado
+        Assert.NotNull(locator.FindWinPe(WinPeArchitecture.X86));
+        Assert.NotNull(locator.FindDeploymentTools());
+        Assert.NotNull(locator.GetStatus().WinPeFor(WinPeArchitecture.X86));
+    }
+
+    [Fact]
+    public void BlankAndDuplicateRoots_AreIgnored_AndFirstKitWithTheFeatureWins()
+    {
+        var onlyTools = FakeKit("a", deployment: true);
+        var full = FakeKit("b", deployment: true, WinPeArchitecture.X64);
+
+        var locator = new AdkLocator([onlyTools.KitsRoot, onlyTools.KitsRoot.ToUpperInvariant(), "", full.KitsRoot]);
+
+        Assert.Equal(onlyTools.KitsRoot, locator.FindDeploymentTools()!.KitsRoot, ignoreCase: true);
+        Assert.Equal(full.KitsRoot, locator.FindWinPe(WinPeArchitecture.X64)!.KitsRoot, ignoreCase: true);
+        Assert.Null(locator.FindWinPe(WinPeArchitecture.X86));
+    }
+
+    [Fact]
+    public void Status_ReportsEachArchitectureSeparately()
+    {
+        var kit = FakeKit("kit", deployment: true, WinPeArchitecture.X86);
+
+        var status = new AdkLocator([kit.KitsRoot]).GetStatus();
+
+        Assert.NotNull(status.DeploymentTools);
+        Assert.Null(status.WinPeFor(WinPeArchitecture.X64));
+        Assert.NotNull(status.WinPeFor(WinPeArchitecture.X86));
+    }
 }
