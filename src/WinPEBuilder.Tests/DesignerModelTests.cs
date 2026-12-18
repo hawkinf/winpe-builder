@@ -151,6 +151,61 @@ public sealed class DesignerModelTests : IDisposable
         Assert.Equal(Slot(0, 1), m.Layout["p:b"]);
     }
 
+    [Fact]
+    public void Arrange_ByRows_FillsLeftToRight_ThenNextRow()
+    {
+        var programs = Enumerable.Range(0, DesktopLayoutHelper.Columns + 2).Select(i => P("p" + (100 + i))).ToArray();
+        var m = new DesignerModel(programs, null);
+
+        m.Arrange(ArrangeMode.NameByRows);
+
+        Assert.Equal(Slot(0, 0), m.Layout["p:p100"]);
+        Assert.Equal(Slot(1, 0), m.Layout["p:p101"]);
+        Assert.Equal(Slot(DesktopLayoutHelper.Columns - 1, 0), m.Layout["p:p" + (100 + DesktopLayoutHelper.Columns - 1)]);
+        Assert.Equal(Slot(0, 1), m.Layout["p:p" + (100 + DesktopLayoutHelper.Columns)]);
+        Assert.True(m.Dirty);
+    }
+
+    [Fact]
+    public void Arrange_ByCategory_StartsANewColumnPerCategory_FoldersFirst()
+    {
+        var m = new DesignerModel(
+        [
+            P("zeta", category: "Rede"), P("alfa", category: "Disco"), P("beta", category: "Disco"),
+            P("em-pasta", desktop: false, folder: "Ferramentas"), P("gama", category: "Rede"),
+        ], null);
+
+        m.Arrange(ArrangeMode.CategoryByColumns);
+
+        Assert.Equal(Slot(0, 0), m.Layout["f:FERRAMENTAS"]);
+        Assert.Equal(Slot(1, 0), m.Layout["p:alfa"]);
+        Assert.Equal(Slot(1, 1), m.Layout["p:beta"]);
+        Assert.Equal(Slot(2, 0), m.Layout["p:gama"]);
+        Assert.Equal(Slot(2, 1), m.Layout["p:zeta"]);
+        Assert.Equal(m.Items.Count, m.Layout.Count);
+    }
+
+    [Theory]
+    [InlineData(ArrangeMode.NameByColumns)]
+    [InlineData(ArrangeMode.NameByRows)]
+    [InlineData(ArrangeMode.CategoryByColumns)]
+    public void Arrange_AlwaysGivesEveryIconAUniqueValidCell_EvenWithAFullGrid(ArrangeMode mode)
+    {
+        var programs = Enumerable.Range(0, DesktopLayoutHelper.Columns * DesktopLayoutHelper.Rows)
+            .Select(i => P("p" + (1000 + i), category: i % 3 == 0 ? "A" : "B")).ToArray();
+        var m = new DesignerModel(programs, null);
+
+        m.Arrange(mode);
+
+        Assert.Equal(programs.Length, m.Layout.Count);
+        Assert.All(m.Layout.Values, s => Assert.True(DesktopLayoutHelper.InBounds(s)));
+        Assert.Equal(programs.Length, m.Layout.Values.Distinct().Count());
+    }
+
+    [Fact]
+    public void Arrange_UnknownMode_Throws() =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => new DesignerModel([P("a")], null).Arrange((ArrangeMode)99));
+
     // ---- pastas ----
 
     [Fact]

@@ -924,9 +924,20 @@ public partial class DesignerWindow : Window
 
     private void Remove_Click(object sender, RoutedEventArgs e) => RemoveSelected();
 
-    private void AutoArrange_Click(object sender, RoutedEventArgs e)
+    private void Arrange_Click(object sender, RoutedEventArgs e)
     {
-        _model.AutoArrange();
+        var menu = new ContextMenu();
+        menu.Items.Add(Item("Por nome (coluna por coluna)", (_, _) => ArrangeIcons(ArrangeMode.NameByColumns)));
+        menu.Items.Add(Item("Por nome (linha por linha)", (_, _) => ArrangeIcons(ArrangeMode.NameByRows)));
+        menu.Items.Add(Item("Por categoria (uma coluna por categoria)", (_, _) => ArrangeIcons(ArrangeMode.CategoryByColumns)));
+        menu.PlacementTarget = (UIElement)sender;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top;
+        menu.IsOpen = true;
+    }
+
+    private void ArrangeIcons(ArrangeMode mode)
+    {
+        _model.Arrange(mode);
         Render();
     }
 

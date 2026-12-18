@@ -144,10 +144,93 @@ public static class DesktopLayoutHelper
         return null;
     }
 
+    /// <summary>
+    /// Posição de TODOS os ícones segundo o modo escolhido (descarta posições manuais). Sempre devolve uma posição por item;
+    /// se a grade lotar, os que sobram vão para a última célula (como em <see cref="Normalize"/>).
+    /// </summary>
+    public static Dictionary<string, DesktopSlot> Arrange(IReadOnlyList<DesktopItem> items, ArrangeMode mode)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        var comparer = StringComparer.CurrentCultureIgnoreCase;
+        var result = new Dictionary<string, DesktopSlot>();
+        var last = new DesktopSlot(Columns - 1, Rows - 1);
+        switch (mode)
+        {
+            case ArrangeMode.NameByColumns:
+                return Normalize(items, new Dictionary<string, DesktopSlot>());
+
+            case ArrangeMode.NameByRows:
+                {
+                    var index = 0;
+                    foreach (var item in items)
+                    {
+                        result[item.Key] = index < Columns * Rows ? new DesktopSlot(index % Columns, index / Columns) : last;
+                        index++;
+                    }
+
+                    return result;
+                }
+
+            case ArrangeMode.CategoryByColumns:
+                {
+                    var ordered = items
+                        .OrderBy(i => i.IsFolder ? 0 : 1)
+                        .ThenBy(i => i.IsFolder ? string.Empty : (i.Program?.Category ?? string.Empty), comparer)
+                        .ThenBy(i => i.Label, comparer)
+                        .ToList();
+                    var col = 0;
+                    var row = 0;
+                    string? previous = null;
+                    foreach (var item in ordered)
+                    {
+                        var group = item.IsFolder ? string.Empty : "p:" + (item.Program?.Category ?? string.Empty).Trim().ToUpperInvariant();
+                        if (previous is not null && group != previous && row > 0)
+                        {
+                            col++;
+                            row = 0;
+                        }
+
+                        previous = group;
+                        if (col >= Columns)
+                        {
+                            result[item.Key] = last;
+                            continue;
+                        }
+
+                        result[item.Key] = new DesktopSlot(col, row);
+                        row++;
+                        if (row >= Rows)
+                        {
+                            row = 0;
+                            col++;
+                        }
+                    }
+
+                    return result;
+                }
+
+            default:
+                throw new ArgumentOutOfRangeException(nameof(mode), mode, "Modo de arrumação desconhecido.");
+        }
+    }
+
     /// <summary>Célula sob um ponto (em pixels, relativo ao canto da área de ícones), limitada à grade.</summary>
     public static DesktopSlot SlotAt(double x, double y) => new(
         Math.Clamp((int)Math.Floor(x / CellSize), 0, Columns - 1),
         Math.Clamp((int)Math.Floor(y / CellSize), 0, Rows - 1));
+}
+
+/// <summary>Como arrumar todos os ícones da área de trabalho de uma vez.</summary>
+public enum ArrangeMode
+{
+    /// <summary>Pastas primeiro e depois os programas, em ordem alfabética, preenchendo coluna por coluna (o padrão).</summary>
+    NameByColumns,
+
+    /// <summary>A mesma ordem alfabética, preenchendo linha por linha (da esquerda para a direita).</summary>
+    NameByRows,
+
+    /// <summary>Pastas primeiro; os programas agrupados por categoria (cada categoria começa numa coluna nova), alfabética dentro.</summary>
+    CategoryByColumns,
 }
 
 /// <summary>Grupo do menu Iniciar: categoria (nome como o usuário digitou na primeira ocorrência) e seus programas, já na ordem final.</summary>

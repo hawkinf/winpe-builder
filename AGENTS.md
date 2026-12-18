@@ -21,7 +21,8 @@ Uma tarefa só está concluída quando, **no mesmo commit** da mudança:
 2. decisões novas e o porquê foram registradas em "Decisões" (ou `docs/DECISIONS.md`);
 3. se a estrutura mudou, `docs/ARCHITECTURE.md` foi ajustado;
 4. build/testes do projeto passaram e o resultado real foi relatado (se algo falhou ou foi pulado, diga);
-5. o commit foi enviado ao GitHub (`git push origin main`) — ver a exceção permanente em "Regras de trabalho".
+5. o commit foi enviado ao GitHub (`git push origin main`) — ver a exceção permanente em "Regras de trabalho";
+6. **o programa foi deixado COMPILADO (regra do usuário, 2026-12-18)**: ao FINAL de todo prompt concluído com sucesso, rode `pwsh -NoProfile -File scripts/compilar.ps1` (build Release + testes + publica `dist\x64\WinPEBuilder.exe`) e informe o caminho/hora do executável na resposta. Se o script falhar, o prompt NÃO foi concluído com sucesso: corrija ou diga claramente que falhou. Prompts só de pergunta/leitura (sem mudar o repositório) não precisam recompilar.
 Sem isso a tarefa está **incompleta**. O script `scripts/check-handoff.ps1` (hook de pré-commit e CI) bloqueia commits de código
 sem atualização de `docs/STATUS.md`. Não contorne o bloqueio; só use `HANDOFF_SKIP=1` para mudanças realmente triviais
 (typo, formatação) e diga isso na mensagem do commit.
@@ -46,6 +47,7 @@ comandos de build/teste/execução documentados abaixo, e nada essencial só na 
 
 ## 5. Comandos do projeto (mantenha atualizado)
 dotnet build src/WinPEBuilder.sln ; dotnet test src/WinPEBuilder.sln
+**Deixar compilado (fim de todo prompt bem-sucedido):** `pwsh -NoProfile -File scripts/compilar.ps1` → `dist\x64\WinPEBuilder.exe`
 
 ## 6. Mapa rápido
 src/ (app C#), scripts/ (PowerShell/UIA PEBakery), config/, tools/, build/, output/

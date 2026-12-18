@@ -74,10 +74,13 @@ public sealed class DesignerModel
         return true;
     }
 
-    /// <summary>Arruma todos os ícones de novo, em ordem alfabética (descarta as posições manuais).</summary>
-    public void AutoArrange()
+    /// <summary>Arruma todos os ícones de novo, em ordem alfabética por colunas (descarta as posições manuais).</summary>
+    public void AutoArrange() => Arrange(ArrangeMode.NameByColumns);
+
+    /// <summary>Reordena todos os ícones segundo o modo escolhido (descarta as posições manuais).</summary>
+    public void Arrange(ArrangeMode mode)
     {
-        _layout = DesktopLayoutHelper.Normalize(Items, new Dictionary<string, DesktopSlot>());
+        _layout = DesktopLayoutHelper.Arrange(Items, mode);
         Dirty = true;
     }
 
