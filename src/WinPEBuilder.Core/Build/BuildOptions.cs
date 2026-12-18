@@ -76,7 +76,8 @@ public sealed record BuildOptions
 
     /// <summary>
     /// Caminho do WinPELauncher.exe (área de trabalho + menu Iniciar + ferramenta de resolução dentro do WinPE). Quando informado e a
-    /// origem é o ADK, o launcher é instalado na imagem (e o pacote .NET é adicionado sozinho), COM ou SEM programas.
+    /// origem é o ADK, o launcher é instalado (e o pacote .NET é adicionado sozinho), COM ou SEM programas. Na origem ISO não: o .NET do
+    /// ADK (outra revisão) não funciona no WinPE da ISO — testado em 2026-12-18, o launcher fecha sem abrir.
     /// </summary>
     public string? LauncherExePath { get; init; }
 
@@ -122,6 +123,7 @@ public sealed record BuildOptions
             {
                 errors.Add("Pacotes opcionais só funcionam com a fonte ADK; desmarque-os ou troque a fonte.");
             }
+
         }
 
         if (FilesMode != FilesMode.None && (string.IsNullOrWhiteSpace(FilesFolder) || !Directory.Exists(FilesFolder)))

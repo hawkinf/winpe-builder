@@ -35,6 +35,9 @@ public sealed record AdkInstall(string KitsRoot)
     public bool HasDeploymentTools => File.Exists(DismExe) && File.Exists(OscdimgExe);
 
     /// <summary>WinPE add-on presente para a arquitetura pedida.</summary>
+    /// <summary>true se existem os pacotes opcionais (WinPE_OCs) do WinPE add-on para a arquitetura.</summary>
+    public bool HasOptionalComponents(WinPeArchitecture arch) => Directory.Exists(OptionalComponentsDirectory(arch));
+
     public bool HasWinPe(WinPeArchitecture arch) =>
         File.Exists(CopypeCmd) && File.Exists(WinPeWim(arch)) && Directory.Exists(OptionalComponentsDirectory(arch));
 

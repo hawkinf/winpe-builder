@@ -5,7 +5,11 @@ namespace WinPEBuilder.Core.Build;
 
 /// <summary>O que uma origem da imagem-base precisa para criar o boot.wim e a mídia (pastas media\ e fwfiles\).</summary>
 internal sealed record BaseImageContext(
-    BuildOptions Options, AdkInstall Kit, BuildLayout Layout, IProcessRunner Runner, Action<string> Log, CancellationToken Ct);
+    BuildOptions Options, AdkInstall Kit, BuildLayout Layout, IProcessRunner Runner, Action<string> Log, CancellationToken Ct)
+{
+    /// <summary>Idioma da imagem criada (para os pacotes de idioma dos opcionais); null = en-us (WinPE do ADK).</summary>
+    public string? ImageLanguage { get; set; }
+}
 
 /// <summary>
 /// Origem da imagem-base do WinPE: o seam entre o pipeline de geração e "de onde vem o boot.wim". Dois adapters reais:
@@ -17,8 +21,11 @@ internal interface IBaseImageSource
     /// <summary>Nome da etapa que cria a base (aparece no progresso).</summary>
     string CreateStepName { get; }
 
-    /// <summary>Aviso quando há programas mas a origem não permite o launcher; null se não há o que avisar.</summary>
-    string? LauncherNotice(BuildOptions options);
+    /// <summary>
+    /// Ajusta as opções ao que esta origem consegue fazer com as ferramentas encontradas (ex.: ISO sem o WinPE add-on não recebe o
+    /// launcher). Pode lançar <see cref="BuildException"/> se o pedido for impossível.
+    /// </summary>
+    BuildOptions Adjust(BuildOptions options, AdkInstall kit, Action<string> log);
 
     /// <summary>Acha as ferramentas (DISM/oscdimg e, no ADK, o WinPE add-on) ou lança <see cref="BuildException"/> amigável.</summary>
     AdkInstall ResolveKit(AdkLocator locator, BuildOptions options);
@@ -45,7 +52,7 @@ internal sealed class AdkBaseImageSource : IBaseImageSource
 {
     public string CreateStepName => "Criando a base do WinPE (copype)";
 
-    public string? LauncherNotice(BuildOptions options) => null;
+    public BuildOptions Adjust(BuildOptions options, AdkInstall kit, Action<string> log) => options;
 
     public AdkInstall ResolveKit(AdkLocator locator, BuildOptions options)
     {
@@ -81,15 +88,22 @@ internal sealed class AdkBaseImageSource : IBaseImageSource
     }
 }
 
-/// <summary>boot.wim (índice 1) de uma ISO de instalação do Windows, montada só para copiar. Sem pacotes opcionais nem .NET.</summary>
+/// <summary>boot.wim (índice 1) de uma ISO de instalação do Windows, montada só para copiar. Sem pacotes opcionais nem .NET (o .NET do ADK
+/// é de outra revisão e não funciona nesse WinPE).</summary>
 internal sealed class IsoBaseImageSource(Func<char, string> isoRootFromDrive) : IBaseImageSource
 {
     public string CreateStepName => "Extraindo o boot.wim da ISO";
 
-    public string? LauncherNotice(BuildOptions options) => options.Programs.Count == 0
-        ? null
-        : "Aviso: com a origem \"boot.wim de uma ISO\" não há .NET no WinPE, então o launcher (área de trabalho/menu Iniciar) "
-          + $"não será instalado. Os programas ficam em %ARQUIVOS%\\{Programs.ProgramStaging.ProgramsFolderName} (unidade {StartnetScript.DriveLetter}:).";
+    public BuildOptions Adjust(BuildOptions options, AdkInstall kit, Action<string> log)
+    {
+        if (options.Programs.Count > 0)
+        {
+            log("Aviso: com a origem \"boot.wim de uma ISO\" não há .NET no WinPE, então o launcher (área de trabalho/menu Iniciar) "
+                + $"não será instalado. Os programas ficam em %ARQUIVOS%\\{Programs.ProgramStaging.ProgramsFolderName} (unidade {StartnetScript.DriveLetter}:).");
+        }
+
+        return options;
+    }
 
     public AdkInstall ResolveKit(AdkLocator locator, BuildOptions options) =>
         locator.FindDeploymentTools()
@@ -151,6 +165,17 @@ internal sealed class IsoBaseImageSource(Func<char, string> isoRootFromDrive) : 
                 $"/DestinationImageFile:{CommandSpec.Quote(context.Layout.BootWim)} /Compress:max /Bootable",
                 Environment: context.Kit.BuildEnvironment());
             await ToolExecution.ExecuteAsync(context.Runner, export, "DISM", context.Log, context.Ct).ConfigureAwait(false);
+
+            // Idioma do boot.wim da ISO (ex.: pt-BR): os pacotes de idioma dos opcionais precisam ser desse idioma.
+            var info = new List<string>();
+            await context.Runner.RunAsync(
+                new CommandSpec(context.Kit.DismExe, $"/Get-WimInfo /WimFile:{CommandSpec.Quote(context.Layout.BootWim)} /Index:1", Environment: context.Kit.BuildEnvironment()),
+                info.Add, context.Ct).ConfigureAwait(false);
+            context.ImageLanguage = DismInfo.DefaultLanguageOf(info);
+            if (context.ImageLanguage is not null)
+            {
+                context.Log($"Idioma do WinPE da ISO: {context.ImageLanguage}");
+            }
         }
         finally
         {

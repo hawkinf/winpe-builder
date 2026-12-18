@@ -5,8 +5,9 @@ namespace WinPEBuilder.Core.Build.Wow64;
 /// <summary>Resumo da cópia de arquivos do WOW64.</summary>
 /// <param name="Copied">Arquivos copiados.</param>
 /// <param name="Missing">Itens da lista que não existem neste Windows (normal: a lista cobre várias versões).</param>
-/// <param name="Skipped">Arquivos que já existiam na imagem e foram mantidos (nunca se sobrescreve o que o WinPE já tem).</param>
-internal sealed record Wow64CopyResult(int Copied, int Missing, int Skipped);
+/// <param name="Skipped">Arquivos que já existiam na imagem e foram mantidos (fora da SysWOW64 nunca se sobrescreve o que o WinPE tem).</param>
+/// <param name="Replaced">Arquivos de SysWOW64 que o WinPE já tinha (de outra revisão) e foram trocados pelos da ISO.</param>
+internal sealed record Wow64CopyResult(int Copied, int Missing, int Skipped, int Replaced = 0);
 
 /// <summary>
 /// Copia os arquivos do WOW64 de uma árvore do Windows (install.wim montado) para a imagem do WinPE montada. Cada pasta de origem é
@@ -53,6 +54,8 @@ internal static partial class Wow64Copier
         var copied = 0;
         var missing = 0;
         var skipped = 0;
+        var replaced = 0;
+        var syswow = Path.Combine(destinationRoot, "Windows", "SysWOW64") + Path.DirectorySeparatorChar;
         var fileListings = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
         var languages = string.IsNullOrWhiteSpace(defaultLanguage)
             ? Languages(sourceRoot)
@@ -73,6 +76,25 @@ internal static partial class Wow64Copier
         {
             if (File.Exists(destination))
             {
+                // O WinPE do ADK já traz ~300 arquivos de 32 bits em SysWOW64 (de OUTRA revisão, para o servicing). Misturar revisões
+                // dentro do conjunto x86 faz programas falharem com "ponto de entrada não encontrado": ali a cópia da ISO substitui.
+                // (São hardlinks para a WinSxS com ACL própria: sobrescrever é negado, mas apagar o link e copiar funciona.)
+                if (destination.StartsWith(syswow, StringComparison.OrdinalIgnoreCase))
+                {
+                    // Não mexe nos atributos antes: o administrador só tem leitura no ARQUIVO (alterar atributo é negado),
+                    // mas pode apagar o link porque é dono da PASTA.
+                    if ((File.GetAttributes(destination) & FileAttributes.ReadOnly) != 0)
+                    {
+                        File.SetAttributes(destination, FileAttributes.Normal);
+                    }
+
+                    File.Delete(destination);
+                    File.Copy(source, destination);
+                    File.SetAttributes(destination, FileAttributes.Normal);
+                    replaced++;
+                    return;
+                }
+
                 skipped++;
                 return;
             }
@@ -184,7 +206,7 @@ internal static partial class Wow64Copier
             missing++;
         }
 
-        log($"WOW64: {copied} arquivo(s) copiado(s), {skipped} já existiam, {missing} item(ns) da lista ausentes neste Windows.");
-        return new Wow64CopyResult(copied, missing, skipped);
+        log($"WOW64: {copied} arquivo(s) copiado(s), {replaced} substituído(s) em SysWOW64, {skipped} mantido(s), {missing} item(ns) da lista ausentes neste Windows.");
+        return new Wow64CopyResult(copied, missing, skipped, replaced);
     }
 }

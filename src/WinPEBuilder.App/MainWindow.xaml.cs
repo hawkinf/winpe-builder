@@ -295,7 +295,7 @@ public partial class MainWindow : Window
         Wow64Panel.IsEnabled = Wow64Enabled;
         if (useIso)
         {
-            SourceHint.Text = "Usa o boot.wim da ISO (WinPE básico, sem pacotes opcionais). Ainda precisa do Deployment Tools para gerar a ISO. "
+            SourceHint.Text = "Usa o boot.wim da ISO (WinPE básico, sem pacotes opcionais nem launcher). Ainda precisa do Deployment Tools para gerar a ISO. "
                 + $"A ISO deve ser {arch.ToDisplayName()}.";
         }
         else if (_status.WinPeFor(arch) is null)

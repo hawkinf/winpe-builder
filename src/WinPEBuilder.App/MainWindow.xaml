@@ -92,7 +92,7 @@
                             <Button x:Name="Wow64BrowseButton" Grid.Column="1" Content="Procurar…" Margin="8,0,0,0" Click="Wow64BrowseButton_Click"/>
                         </Grid>
                         <TextBlock x:Name="Wow64Hint" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="Gray"
-                                   Text="EXPERIMENTAL: copiado de uma ISO do Windows 64 bits da MESMA versão do WinPE (a versão é conferida). Programas de console de 32 bits rodam; programas gráficos de 32 bits podem não iniciar (faltam DLLs na cópia mínima). Aumenta a imagem em ~80 MB."/>
+                                   Text="EXPERIMENTAL: copiado de uma ISO do Windows 64 bits (a versão é conferida). Com o WinPE do ADK só rodam programas de CONSOLE de 32 bits (o ADK é de outra revisão). Para programas GRÁFICOS de 32 bits, escolha acima a origem &quot;boot.wim de uma ISO&quot; com esta MESMA ISO (aí não há launcher: os programas ficam em Z:\Programas). Aumenta a imagem em ~80 MB."/>
                     </StackPanel>
                 </GroupBox>
 

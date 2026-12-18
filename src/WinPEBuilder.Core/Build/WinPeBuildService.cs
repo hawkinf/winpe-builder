@@ -35,6 +35,9 @@ public sealed class WinPeBuildService(
         public CancellationToken Ct { get; } = ct;
         public ImageMount Image { get; } = image;
         public IBaseImageSource Source { get; } = source;
+
+        /// <summary>Idioma da imagem (pacotes de idioma dos opcionais): en-us no WinPE do ADK, o da ISO na origem ISO.</summary>
+        public string ImageLanguage { get; set; } = "en-us";
     }
 
     public async Task BuildAsync(BuildOptions options, IProgress<BuildProgress> progress, Action<string> log, CancellationToken cancellationToken)
@@ -62,6 +65,7 @@ public sealed class WinPeBuildService(
         CheckFilesFolder(options);
         var source = BaseImageSources.For(options.Source, _isoRoot);
         var kit = source.ResolveKit(locator, options);
+        options = source.Adjust(options, kit, log);
         var layout = new BuildLayout(Path.GetFullPath(options.WorkDirectory));
         var run = new BuildRun(options, kit, layout, new ImageMount(runner, kit, layout.Mount, log), source, log, cancellationToken);
         var steps = PlanSteps(run);
@@ -95,13 +99,12 @@ public sealed class WinPeBuildService(
             new("Preparando a pasta de trabalho", () => PrepareWorkDirectoryAsync(run)),
         };
 
-        if (run.Source.LauncherNotice(o) is { } notice)
+        steps.Add(new(run.Source.CreateStepName, async () =>
         {
-            run.Log(notice);
-        }
-
-        steps.Add(new(run.Source.CreateStepName, () => run.Source.CreateAsync(
-            new BaseImageContext(run.Options, run.Kit, run.Layout, runner, run.Log, run.Ct))));
+            var context = new BaseImageContext(run.Options, run.Kit, run.Layout, runner, run.Log, run.Ct);
+            await run.Source.CreateAsync(context).ConfigureAwait(false);
+            run.ImageLanguage = context.ImageLanguage ?? "en-us";
+        }));
 
         steps.Add(new("Montando o boot.wim", () => MountAsync(run)));
 
@@ -190,14 +193,15 @@ public sealed class WinPeBuildService(
 
             await DismAsync(run, $"/Image:{CommandSpec.Quote(run.Layout.Mount)} /Add-Package /PackagePath:{CommandSpec.Quote(neutral)}").ConfigureAwait(false);
 
-            var language = Path.Combine(ocs, "en-us", component.Name + "_en-us.cab");
+            var lang = run.ImageLanguage.ToLowerInvariant();
+            var language = Path.Combine(ocs, lang, $"{component.Name}_{lang}.cab");
             if (File.Exists(language))
             {
                 await DismAsync(run, $"/Image:{CommandSpec.Quote(run.Layout.Mount)} /Add-Package /PackagePath:{CommandSpec.Quote(language)}").ConfigureAwait(false);
             }
             else
             {
-                run.Log($"Aviso: {component.Name} não tem pacote de idioma en-us; seguindo sem ele.");
+                run.Log($"Aviso: {component.Name} não tem pacote de idioma {lang}; seguindo sem ele.");
             }
         }
     }

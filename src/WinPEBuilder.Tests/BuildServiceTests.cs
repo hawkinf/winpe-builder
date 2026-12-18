@@ -395,6 +395,21 @@ public sealed class BuildServiceTests : IDisposable
     }
 
     [Fact]
+    public void DismInfo_ReadsVersionRevisionAndLanguage_InEnglishAndPortuguese()
+    {
+        string[] en = ["Version: 10.0.19041.3636", "Version : 10.0.26100", "ServicePack Build : 1742", "Languages :", "        pt-BR (Default)"];
+        string[] pt = ["Versão : 10.0.26100", "Build do Service Pack : 1", "Idiomas :", "        en-US (Padrão)"];
+
+        Assert.Equal("10.0.26100", DismInfo.Version(en));
+        Assert.Equal(1742, DismInfo.Revision(en));
+        Assert.Equal("pt-BR", DismInfo.DefaultLanguageOf(en));
+        Assert.Equal(1, DismInfo.Revision(pt));
+        Assert.Equal("en-US", DismInfo.DefaultLanguageOf(pt));
+        Assert.Equal(1742, DismInfo.Revision(["Compilação de ServicePack: 1742"])); // texto real do DISM em pt-BR
+        Assert.Null(DismInfo.Revision(["nada"]));
+    }
+
+    [Fact]
     public async Task ProgressNoise_IsFilteredFromLog()
     {
         // O filtro é interno; verificamos indiretamente via log de uma execução com saída ruidosa.

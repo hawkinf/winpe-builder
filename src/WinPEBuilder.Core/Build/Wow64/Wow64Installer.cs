@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using Microsoft.Win32;
 using WinPEBuilder.Core.Adk;
 using WinPEBuilder.Core.Processes;
@@ -10,35 +9,18 @@ namespace WinPEBuilder.Core.Build.Wow64;
 /// arquivos (System32/SysWOW64/WinSxS) do install.wim montado só leitura e chaves do registro (Wow6432Node, classes, SideBySide).
 /// O ADK não traz esse pacote; é o mesmo método usado por projetos como o PhoenixPE.
 /// </summary>
-internal sealed partial class Wow64Installer(IProcessRunner runner, AdkInstall kit, Func<char, string> isoRootFromDrive)
+internal sealed class Wow64Installer(IProcessRunner runner, AdkInstall kit, Func<char, string> isoRootFromDrive)
 {
     private const string SourceHiveName = "WPB_WOW_SRC";
     private const string TargetHiveName = "WPB_WOW_DST";
 
-    [GeneratedRegex(@"(?<![\d.])(\d+\.\d+\.\d+)(?!\.?\d)")]
-    private static partial Regex ThreePartVersion();
-
     private static string RegExe => Path.Combine(Environment.SystemDirectory, "reg.exe");
 
-    /// <summary>"10.0.26100" a partir da saída do DISM /Get-WimInfo (a linha "Version : 10.0.26100"); null se não achar.</summary>
-    internal static string? ParseWimVersion(IEnumerable<string> dismLines)
-    {
-        foreach (var line in dismLines)
-        {
-            var trimmed = line.Trim();
-            if (trimmed.StartsWith("Version", StringComparison.OrdinalIgnoreCase) || trimmed.StartsWith("Versão", StringComparison.OrdinalIgnoreCase)
-                || trimmed.StartsWith("Versao", StringComparison.OrdinalIgnoreCase))
-            {
-                var match = ThreePartVersion().Match(trimmed);
-                if (match.Success)
-                {
-                    return match.Groups[1].Value;
-                }
-            }
-        }
+    /// <summary>"10.0.26100" a partir da saída do DISM /Get-WimInfo; null se não achar.</summary>
+    internal static string? ParseWimVersion(IEnumerable<string> dismLines) => DismInfo.Version(dismLines);
 
-        return null;
-    }
+    /// <summary>Idioma padrão ("pt-BR"); null se não achar.</summary>
+    internal static string? ParseDefaultLanguage(IEnumerable<string> dismLines) => DismInfo.DefaultLanguageOf(dismLines);
 
     /// <summary>Número de compilação (3º número) de "10.0.26100"; null se inválido.</summary>
     internal static string? BuildNumber(string? version)
@@ -47,31 +29,19 @@ internal sealed partial class Wow64Installer(IProcessRunner runner, AdkInstall k
         return parts.Length >= 3 ? parts[2] : null;
     }
 
-    [GeneratedRegex(@"([A-Za-z]{2,3}-[A-Za-z0-9]{2,8})\s*\((Default|Padr[ãa]o)\)", RegexOptions.IgnoreCase)]
-    private static partial Regex DefaultLanguage();
-
-    /// <summary>Idioma padrão ("pt-BR") a partir da saída do DISM /Get-WimInfo ("Languages : pt-BR (Default)"); null se não achar.</summary>
-    internal static string? ParseDefaultLanguage(IEnumerable<string> dismLines)
-    {
-        foreach (var line in dismLines)
-        {
-            var match = DefaultLanguage().Match(line);
-            if (match.Success)
-            {
-                return match.Groups[1].Value;
-            }
-        }
-
-        return null;
-    }
-
-    private async Task<(string? Version, string? Language)> ReadWimInfoAsync(string wim, Action<string> log, CancellationToken ct)
+    private async Task<(string? Version, string? Language, int? Revision)> ReadWimInfoAsync(string wim, Action<string> log, CancellationToken ct)
     {
         var lines = new List<string>();
         var command = new CommandSpec(kit.DismExe, $"/Get-WimInfo /WimFile:{CommandSpec.Quote(wim)} /Index:1", Environment: kit.BuildEnvironment());
         log("> " + command);
         await runner.RunAsync(command, lines.Add, ct).ConfigureAwait(false);
-        return (ParseWimVersion(lines), ParseDefaultLanguage(lines));
+        foreach (var line in lines.Where(l => l.Contains(':') && (l.Contains("Vers", StringComparison.OrdinalIgnoreCase) || l.Contains("Service Pack", StringComparison.OrdinalIgnoreCase)
+            || l.Contains("ServicePack", StringComparison.OrdinalIgnoreCase))))
+        {
+            log("  " + line.Trim());
+        }
+
+        return (DismInfo.Version(lines), DismInfo.DefaultLanguageOf(lines), DismInfo.Revision(lines));
     }
 
     public async Task InstallAsync(string isoPath, BuildLayout layout, Action<string> log, CancellationToken ct)
@@ -136,20 +106,36 @@ internal sealed partial class Wow64Installer(IProcessRunner runner, AdkInstall k
             results.Add($"{Path.GetFileName(folder)}: takeown {owner}, icacls {grant}");
         }
 
-        log("WOW64: permissões da WinSxS ajustadas (" + string.Join("; ", results) + ").");
+        // A SysWOW64 do ADK (~300 arquivos x86 de outra revisão) será substituída: toma posse recursiva (é pequena, leva segundos).
+        var syswow = Path.Combine(layout.Mount, "Windows", "SysWOW64");
+        if (Directory.Exists(syswow))
+        {
+            var owner = await ToolExecution.TryRunAsync(runner, new CommandSpec(Path.Combine(Environment.SystemDirectory, "takeown.exe"), $"/F {CommandSpec.Quote(syswow)} /R /A /D Y"), _ => { }).ConfigureAwait(false);
+            var grant = await ToolExecution.TryRunAsync(runner, new CommandSpec(Path.Combine(Environment.SystemDirectory, "icacls.exe"), $"{CommandSpec.Quote(syswow)} /grant *S-1-5-32-544:(OI)(CI)(F) /T /C /Q"), _ => { }).ConfigureAwait(false);
+            results.Add($"SysWOW64: takeown {owner}, icacls {grant}");
+        }
+
+        log("WOW64: permissões ajustadas (" + string.Join("; ", results) + ").");
     }
 
     /// <summary>Confere a versão e devolve o idioma padrão do Windows da ISO (null se desconhecido).</summary>
     private async Task<string?> EnsureSameBuildAsync(string installWim, string bootWim, Action<string> log, CancellationToken ct)
     {
-        var (source, language) = await ReadWimInfoAsync(installWim, log, ct).ConfigureAwait(false);
-        var (target, _) = await ReadWimInfoAsync(bootWim, log, ct).ConfigureAwait(false);
+        var (source, language, sourceRevision) = await ReadWimInfoAsync(installWim, log, ct).ConfigureAwait(false);
+        var (target, _, targetRevision) = await ReadWimInfoAsync(bootWim, log, ct).ConfigureAwait(false);
         log($"WOW64: versão do Windows da ISO = {source ?? "?"}; versão do WinPE = {target ?? "?"}.");
         if (BuildNumber(source) is { } a && BuildNumber(target) is { } b && a != b)
         {
             throw new BuildException(
                 $"O WOW64 precisa vir de um Windows da MESMA versão do WinPE. A ISO escolhida é a versão {source} e o WinPE é {target}. " +
                 $"Use uma ISO do Windows 64 bits com a compilação {b}.");
+        }
+
+        if (sourceRevision is { } sr && targetRevision is { } tr && sr != tr)
+        {
+            log($"Aviso: o WinPE é a revisão {target}.{tr} e a ISO é {source}.{sr}. Com revisões diferentes só programas de CONSOLE de 32 bits "
+                + "funcionam; os GRÁFICOS falham ao abrir (testado em 2026-12-18: 0xC0000005). Para programas gráficos de 32 bits, gere com a "
+                + "origem \"boot.wim de uma ISO\" usando esta MESMA ISO (sem launcher: os programas ficam em Z:\\Programas).");
         }
 
         return language;

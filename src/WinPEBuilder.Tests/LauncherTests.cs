@@ -259,7 +259,7 @@ public sealed class LauncherTests : IDisposable
         Assert.True(Options([], "x.exe").InstallLauncher); // sem programas o launcher ainda traz o menu Iniciar e a resolução de tela
         Assert.False(Options([], null).InstallLauncher);
         Assert.False(Options([p], null).InstallLauncher);
-        Assert.False(Options([p], "x.exe", WinPeSourceKind.BootWimFromIso).InstallLauncher);
+        Assert.False(Options([p], "x.exe", WinPeSourceKind.BootWimFromIso).InstallLauncher); // o .NET do ADK não roda no WinPE da ISO
     }
 
     [Fact]

@@ -67,6 +67,7 @@ public sealed class Wow64Tests : IDisposable
         Put(Src, @"Windows\WinSxS\amd64_outro_1.0\nao.dll");
         Put(Src, @"Windows\WinSxS\Manifests\x86_microsoft.windows.common-controls_6595b64144ccf1df_6.0.1_none_abc.manifest");
         Put(Dst, @"Windows\System32\ntdll.dll", "do-winpe");
+        Put(Dst, @"Windows\SysWOW64\kernel32.dll", "x86-velho-do-adk");
 
         var result = Wow64Copier.Copy(Src, Dst, _ => { }, CancellationToken.None);
 
@@ -83,8 +84,10 @@ public sealed class Wow64Tests : IDisposable
         Assert.True(File.Exists(Path.Combine(Dst, @"Windows\WinSxS\x86_microsoft.windows.common-controls_6595b64144ccf1df_6.0.1_none_abc\comctl32.dll")));
         Assert.False(Directory.Exists(Path.Combine(Dst, @"Windows\WinSxS\amd64_outro_1.0")));
         Assert.True(File.Exists(Path.Combine(Dst, @"Windows\WinSxS\Manifests\x86_microsoft.windows.common-controls_6595b64144ccf1df_6.0.1_none_abc.manifest")));
-        Assert.True(result.Copied >= 10);
+        Assert.True(result.Copied + result.Replaced >= 10);
         Assert.Equal(1, result.Skipped);
+        Assert.Equal(1, result.Replaced); // SysWOW64 do ADK (outra revisão) é trocada: o conjunto x86 fica de uma revisão só
+        Assert.Equal("x", File.ReadAllText(Path.Combine(Dst, @"Windows\SysWOW64\kernel32.dll")));
         Assert.True(result.Missing > 0);
     }
 
