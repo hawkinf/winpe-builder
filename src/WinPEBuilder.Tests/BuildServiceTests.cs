@@ -212,12 +212,12 @@ public sealed class BuildServiceTests : IDisposable
         var unloaded = false;
         var runner = new ScriptedRunner(c =>
         {
-            if (c.FileName == "reg.exe" && c.Arguments.StartsWith("query"))
+            if (c.FileName.EndsWith("reg.exe", StringComparison.OrdinalIgnoreCase) && c.Arguments.StartsWith("query"))
             {
                 return (0, [@"HKEY_LOCAL_MACHINE\SOFTWARE", hive]);
             }
 
-            if (c.FileName == "reg.exe" && c.Arguments.StartsWith("unload"))
+            if (c.FileName.EndsWith("reg.exe", StringComparison.OrdinalIgnoreCase) && c.Arguments.StartsWith("unload"))
             {
                 unloaded = true;
                 return (0, ["A operação foi concluída com êxito."]);
@@ -240,8 +240,8 @@ public sealed class BuildServiceTests : IDisposable
 
         await service.BuildAsync(options, NoProgress, _ => { }, CancellationToken.None);
 
-        Assert.Contains(runner.Commands, c => c.FileName == "reg.exe" && c.Arguments.Contains("unload") && c.Arguments.Contains("{bf1a281b"));
-        Assert.DoesNotContain(runner.Commands, c => c.FileName == "reg.exe" && c.Arguments.Contains(@"HKEY_LOCAL_MACHINE\SOFTWARE"));
+        Assert.Contains(runner.Commands, c => c.FileName.EndsWith("reg.exe", StringComparison.OrdinalIgnoreCase) && c.Arguments.Contains("unload") && c.Arguments.Contains("{bf1a281b"));
+        Assert.DoesNotContain(runner.Commands, c => c.FileName.EndsWith("reg.exe", StringComparison.OrdinalIgnoreCase) && c.Arguments.Contains(@"HKEY_LOCAL_MACHINE\SOFTWARE"));
     }
 
     [Fact]
@@ -251,7 +251,7 @@ public sealed class BuildServiceTests : IDisposable
         var options = Options();
         var ntuser = Path.Combine(options.WorkDirectory, "mount", "Users", "Default", "NTUSER.DAT");
         Touch(ntuser);
-        var runner = new ScriptedRunner(c => c.FileName == "reg.exe" ? (1, []) : (unchecked((int)0xc1420117), ["Erro: 0xc1420117"]));
+        var runner = new ScriptedRunner(c => c.FileName.EndsWith("reg.exe", StringComparison.OrdinalIgnoreCase) ? (1, []) : (unchecked((int)0xc1420117), ["Erro: 0xc1420117"]));
         var service = new WinPeBuildService(runner, new AdkLocator([kit.KitsRoot]), WorkRoot);
 
         var ex = await Assert.ThrowsAsync<BuildException>(() => service.BuildAsync(options, NoProgress, _ => { }, CancellationToken.None));
