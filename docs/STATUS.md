@@ -4,7 +4,7 @@
 > ("Estado atual", "Pendências" e uma linha no "Log") **no mesmo commit** da mudança. Veja `AGENTS.md`.
 > Se o estado aqui divergir do código, o código vale — corrija este arquivo.
 
-Última atualização: 2026-12-02 (Claude Code).
+Última atualização: 2026-12-18 (Claude Code).
 
 ## Objetivo
 Programa GUI em C# que baixa/obtém os arquivos essenciais do WinPE (x86/x64), injeta arquivos do usuário e gera a ISO.
@@ -55,6 +55,7 @@ dotnet build src/WinPEBuilder.sln ; dotnet test src/WinPEBuilder.sln
 4. Atualize este arquivo e commite junto com a mudança.
 
 ## Log (mais recente primeiro; acrescente uma linha por tarefa)
+- 2026-12-18 — Claude Code — setup das skills do mattpocock: bloco "Agent skills" no AGENTS.md + docs/agents/{issue-tracker,triage-labels,domain}.md (issues no GitHub, rótulos padrão, domínio single-context); criados no GitHub os rótulos needs-triage, needs-info, ready-for-agent, ready-for-human. Validar: `gh label list` e abrir docs/agents/.
 - 2026-12-02 — Claude Code — relato do usuário: geração abortou em "Preparando a pasta de trabalho" com DISM 0xc1420117 e IOException em NTUSER.DAT. Causa (confirmada via `reg query HKLM`): hives da imagem montada (HKLM\{guid}C:/…/mount/…) ficaram carregados após uma execução interrompida; o Unmount /Discard falha e o app tentava apagar a pasta mesmo assim. Correção: PrepareWorkDirectory agora tenta Unmount; se falhar, descarrega (`reg unload`) os hives presos à pasta mount, roda /Cleanup-Wim e repete o Unmount; se a imagem seguir montada NÃO apaga nada e mostra mensagem amigável (reiniciar / dism /Cleanup-Wim). Validar: dotnet test (297 ok). Não verificado: o fluxo real elevado (precisa admin). Para destravar o PC agora: Prompt como administrador > `dism /Cleanup-Wim` (ou reiniciar o Windows) e gerar de novo.
 - 2026-11-26 — Claude Code — corrige o publish single-file quebrado pela correção anterior (erro IL3000: Assembly.Location vazio em single-file); a reabertura elevada via dotnet.exe agora usa a linha de comando. Validar: dotnet publish -r win-x64 -p:PublishSingleFile=true (0 erros), dotnet test (295 ok).
 - 2026-11-26 — Claude Code — relato do usuário: a geração falhou com "Erro: 740 — Permissões elevadas obrigatórias para o DISM" e o copype com "Failed to mount the WinPE WIM file". Causa: o app estava SEM administrador. O manifesto requireAdministrator só vale quando o WinPEBuilder.exe é aberto direto; por "dotnet run", depurador ou "dotnet WinPEBuilder.dll" ele é ignorado. Correção: App.OnStartup confere a elevação e, se faltar, reabre o programa como administrador (runas, inclusive via dotnet.exe + dll); se o usuário recusar o UAC, mostra um aviso claro e fecha (nada de falhar no meio do build). Variável WINPEBUILDER_NO_ELEVATE=1 desliga (automação). Validar: dotnet test (295 ok); abrir sem admin e conferir o pedido do UAC. Não verificado: o fluxo do UAC em si (interativo) e uma geração completa elevada.

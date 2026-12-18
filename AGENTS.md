@@ -49,3 +49,17 @@ dotnet build src/WinPEBuilder.sln ; dotnet test
 
 ## 6. Mapa rápido
 src/ (app C#), scripts/ (PowerShell/UIA PEBakery), config/, tools/, build/, output/
+
+## Agent skills
+
+### Issue tracker
+
+Issues no GitHub Issues do repositório (CLI `gh`). Ver `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Vocabulário padrão: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. Ver `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context (`GLOSSARY.md` + `docs/adr/` na raiz). Ver `docs/agents/domain.md`.
