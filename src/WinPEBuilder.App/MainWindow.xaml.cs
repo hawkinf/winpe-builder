@@ -144,42 +144,13 @@ public partial class MainWindow : Window
     private BuildOptions? ReadOptions()
     {
         var s = CollectSettings();
-        BuildOptions options;
-        try
+        var request = BuildRequest.FromSettings(s, _paths.WorkDirectory(s.Architecture), LauncherPath);
+        if (request.Options is null)
         {
-            options = new BuildOptions
-            {
-                Architecture = s.Architecture,
-                Source = s.Source,
-                SourceIsoPath = s.Source == WinPeSourceKind.BootWimFromIso ? Path.GetFullPath(s.SourceIsoPath) : null,
-                WorkDirectory = _paths.WorkDirectory(s.Architecture),
-                OutputIsoPath = Path.GetFullPath(s.OutputIsoPath),
-                OptionalComponents = s.Source == WinPeSourceKind.Adk ? s.Components : [],
-                InputLocale = s.InputLocale,
-                VolumeLabel = s.VolumeLabel,
-                FilesFolder = string.IsNullOrEmpty(s.FilesFolder) ? null : Path.GetFullPath(s.FilesFolder),
-                FilesMode = string.IsNullOrEmpty(s.FilesFolder) ? FilesMode.None : s.FilesMode,
-                Programs = s.Programs,
-                DesktopLayout = PrunedLayout(s.Programs, s.DesktopLayout),
-                StartMenuOrder = s.StartMenuOrder,
-                Wallpaper = s.Wallpaper,
-                LauncherExePath = LauncherPath,
-            };
-        }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            ShowError("Algum caminho informado é inválido. Confira os campos de ISO, arquivos e saída.");
-            return null;
+            ShowError(string.Join(Environment.NewLine, request.Errors));
         }
 
-        var errors = options.Validate();
-        if (errors.Count > 0)
-        {
-            ShowError(string.Join(Environment.NewLine, errors));
-            return null;
-        }
-
-        return options;
+        return request.Options;
     }
 
     // ---- gravar / carregar configuração --------------------------------------------------------------------
@@ -444,12 +415,6 @@ public partial class MainWindow : Window
             RefreshPrograms(_programs.Count - 1);
         }
     }
-
-    /// <summary>Layout só com ícones que ainda existem (e células válidas); vazio se o usuário nunca usou o editor visual.</summary>
-    private static Dictionary<string, DesktopSlot> PrunedLayout(IReadOnlyList<ProgramEntry> programs, IReadOnlyDictionary<string, DesktopSlot> layout) =>
-        layout.Count == 0
-            ? []
-            : DesktopLayoutHelper.Normalize(DesktopLayoutHelper.Items(programs), layout);
 
     private void DesignerButton_Click(object sender, RoutedEventArgs e)
     {
@@ -740,26 +705,10 @@ public partial class MainWindow : Window
     /// <summary>O copype + imagem montada + ISO precisam de alguns GB livres; avisa antes de começar.</summary>
     private bool HasEnoughDiskSpace(BuildOptions options)
     {
-        const long needed = 4L * 1024 * 1024 * 1024;
-        try
-        {
-            Directory.CreateDirectory(_paths.Root);
-            var work = new DriveInfo(Path.GetPathRoot(_paths.Root)!);
-            var output = new DriveInfo(Path.GetPathRoot(options.OutputIsoPath)!);
-            var low = new[] { work, output }.Where(d => d.IsReady && d.AvailableFreeSpace < needed).Select(d => d.Name).Distinct().ToList();
-            if (low.Count > 0)
-            {
-                return MessageBox.Show(this,
-                    $"Pouco espaço livre em {string.Join(", ", low)} (menos de 4 GB). A geração pode falhar. Continuar mesmo assim?",
-                    "Pouco espaço em disco", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
-            }
-        }
-        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
-        {
-            // Não conseguiu medir o espaço: não bloqueia.
-        }
-
-        return true;
+        var low = BuildRequest.LowSpaceDrives(_paths.Root, options.OutputIsoPath);
+        return low.Count == 0 || MessageBox.Show(this,
+            $"Pouco espaço livre em {string.Join(", ", low)} (menos de 4 GB). A geração pode falhar. Continuar mesmo assim?",
+            "Pouco espaço em disco", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
     }
 
     private void OpenFolderButton_Click(object sender, RoutedEventArgs e)

@@ -18,7 +18,7 @@ public enum FilesMode
     /// <summary>Não incluir arquivos.</summary>
     None,
 
-    /// <summary>Na raiz da ISO (pasta \Arquivos). Não ocupa RAM; o WinPE mapeia a pasta como a unidade P:.</summary>
+    /// <summary>Na raiz da ISO (pasta \Arquivos). Não ocupa RAM; o WinPE mapeia a pasta como a unidade Z:.</summary>
     OnIso,
 
     /// <summary>Dentro do boot.wim (X:\Arquivos). Vai para a RAM — use só para poucos MB.</summary>
