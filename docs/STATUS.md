@@ -39,13 +39,13 @@ dotnet build src/WinPEBuilder.sln ; dotnet test src/WinPEBuilder.sln
 
 ## Pendências / riscos conhecidos
 - Definir fonte do WinPE x86 (ADK antigo com x86, ou boot.wim de ISO Windows 32-bit) — responsável: dono do projeto
-- Executar o app elevado e gerar uma ISO x64 de verdade (copype+DISM+oscdimg) e iniciá-la numa VM — responsável: dono do projeto
+- [FEITO 2026-12-18] Geração x64 real elevada (copype+DISM+oscdimg), recuperação de montagem esquecida e boot da ISO com launcher no QEMU — ver Log. Falta só usar a GUI (MainWindow) de ponta a ponta com clique real — responsável: dono do projeto
 - Testar 32 bits: instalação do ADK 2004 em pasta privada e/ou origem boot.wim de ISO x86 — responsável: dono do projeto
 - Launcher no WinPE real: JÁ confirmado no QEMU (ícones, barra e relógio aparecem). Falta clicar nos programas, Reiniciar/Desligar, papel de parede/subpastas e testar em Hyper-V/VirtualBox/VMware/hardware real — responsável: dono do projeto
 - Launcher: se o WinForms não subir no WinPE real, plano B = trocar por HTA/PowerShell ou usar winpeshl.ini; o log fica em X:\Windows\Temp\WinPELauncher.log
 - Ideias futuras: injeção de drivers, vários idiomas, subpastas aninhadas na janela de pasta do desktop, reordenar ícones — qualquer IA
 - Gravação em pendrive nunca foi executada de verdade (formata o disco): testar primeiro com um pendrive vazio — responsável: dono do projeto
-- Validar uma geração REAL (x64 via ADK) com o app elevado; só foi testado com runner simulado — responsável: dono do projeto
+- Regra do `ImageMount` para hives presos (0xC1420117) só tem teste simulado: na queda reproduzida em 2026-12-18 o `/Cleanup-Mountpoints` do DISM já resolveu, então o ramo `reg unload` não foi exercitado de verdade — responsável: qualquer IA, se o erro voltar a aparecer
 - Instalação real do ADK (x64 e x86 em pasta privada via /installpath) ainda não foi exercitada; o instalador pode recusar o ADK 2004 se houver ADK mais novo — fallback: boot.wim de ISO 32 bits (passo 4)
 
 ## Como continuar (qualquer IA)
@@ -55,6 +55,7 @@ dotnet build src/WinPEBuilder.sln ; dotnet test src/WinPEBuilder.sln
 4. Atualize este arquivo e commite junto com a mudança.
 
 ## Log (mais recente primeiro; acrescente uma linha por tarefa)
+- 2026-12-18 — Claude Code — VALIDAÇÃO REAL ELEVADA (harness descartável fora do repo chamando WinPeBuildService + ProcessRunner reais; UAC aceito pelo usuário): (1) geração x64 ADK completa: ISO de 381 MB; (2) queda do processo com a imagem MONTADA (Process.Kill no meio das etapas): DISM ficou com a imagem "Mounted Read/Write"; ao gerar de novo, `ImageMount.ReleaseLeftoverAsync` → /Cleanup-Mountpoints limpou (≈2 min) e a geração terminou OK, sem montagem nem hive sobrando; (3) ISO com 2 programas + launcher (CopyFolder=false) gerada (504 MB; pipeline de 10 etapas) e iniciada no QEMU (q35, -cpu max, TCG): chega ao desktop do launcher com os 2 ícones, barra Iniciar e relógio — valida BootContract/ShellRules/winpeshl do código refatorado. Ajustes: log do launcher não diz mais "inicia pelo startnet.cmd"; linhas "NN% complete" do oscdimg saem do log. Validar: dotnet test (359 ok). Não verificado: clique real na GUI, pendrive, ADK x86.
 - 2026-12-18 — Claude Code — testes do HttpFileDownloader (transporte simulado), Test.Sdk 18.13.0 e coverlet 10.1.1 (xunit v3 NÃO migrado: exige Microsoft.Testing.Platform no .NET 10 e ~20 ajustes de TestContext, sem ganho). docs/audit/BASELINE.md versionado, com a seção 0 de atualização pós-refatoração. Validar: dotnet test (359 ok), dotnet format --verify-no-changes (0), CI build verde.
 - 2026-12-18 — Claude Code — BASELINE P3 (testes): ProcessRunnerTests (cmd.exe de verdade: saída/stderr, código de saída, ambiente, stdin fechado, cancelamento mata a árvore, programa inexistente) e +3 em AdkLocatorTests (CreateDefault, raízes vazias/duplicadas, status por arquitetura). Validar: dotnet test (356 ok). CI `build` verde no GitHub (windows-latest) no commit 8707706.
 - 2026-12-18 — Claude Code — BASELINE P2/P3: workflow `build.yml` (windows-latest: build Release + dotnet format --verify-no-changes + testes), `.editorconfig` e `global.json` (SDK 10.0.100, rollForward latestFeature), 14 violações de formatação corrigidas (AssemblyInfo, DesignerWindow), comando de teste corrigido no AGENTS/CLAUDE (`dotnet test src/WinPEBuilder.sln`), "WPF" corrigido na stack, `progs/` e `dist/` no .gitignore, seções-modelo do ARCHITECTURE.md preenchidas. Validar: dotnet format --verify-no-changes (0), dotnet test (348 ok), e a aba Actions do GitHub no push.

@@ -20,8 +20,8 @@ public sealed record BuildLayout(string WorkDirectory)
 
 internal static partial class BuildText
 {
-    /// <summary>Linhas de barra de progresso do DISM ("[====  50,0%  ]") — ruído no log.</summary>
-    [GeneratedRegex(@"^\s*\[[= ]*\d+([.,]\d+)?%[= ]*\]\s*$")]
+    /// <summary>Linhas de progresso do DISM ("[====  50,0%  ]") e do oscdimg ("84% complete") — ruído no log.</summary>
+    [GeneratedRegex(@"^\s*(\[[= ]*\d+([.,]\d+)?%[= ]*\]|\d+([.,]\d+)?% (complete|concluíd[oa]))\s*$", RegexOptions.IgnoreCase)]
     private static partial Regex DismProgressLine();
 
     public static bool IsProgressNoise(string line) => DismProgressLine().IsMatch(line);

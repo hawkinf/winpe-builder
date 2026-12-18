@@ -279,7 +279,7 @@ public sealed class WinPeBuildService(
         Directory.CreateDirectory(system32);
         var target = Path.Combine(system32, StartnetScript.LauncherFileName);
         await Task.Run(() => File.Copy(run.Options.LauncherExePath!, target, overwrite: true), run.Ct).ConfigureAwait(false);
-        run.Log($"Launcher instalado em X:\\Windows\\System32\\{StartnetScript.LauncherFileName} (inicia pelo startnet.cmd; requer o pacote .NET, adicionado automaticamente).");
+        run.Log($"Launcher instalado em X:\\Windows\\System32\\{StartnetScript.LauncherFileName} (é o shell do WinPE, iniciado pelo winpeshl.ini; requer o pacote .NET, adicionado automaticamente).");
     }
 
     /// <summary>Copia a pasta de arquivos do usuário e os programas (com programs.json) para <paramref name="destination"/>.</summary>

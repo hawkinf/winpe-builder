@@ -405,7 +405,7 @@ public sealed class BuildServiceTests : IDisposable
         {
             var result = FakeCopype(c, options.WorkDirectory);
             return c.Arguments.StartsWith("/Mount-Image")
-                ? (0, ["[==========================100,0%==========================]", "A operação foi concluída com êxito."])
+                ? (0, ["[==========================100,0%==========================]", "84% complete", "100% complete", "A operação foi concluída com êxito."])
                 : result;
         });
         var service = new WinPeBuildService(runner, new AdkLocator([kit.KitsRoot]), WorkRoot);
@@ -413,6 +413,7 @@ public sealed class BuildServiceTests : IDisposable
         await service.BuildAsync(options, NoProgress, logged.Add, CancellationToken.None);
 
         Assert.DoesNotContain(logged, l => l.Contains("100,0%"));
+        Assert.DoesNotContain(logged, l => l.EndsWith("% complete", StringComparison.Ordinal));
         Assert.Contains("A operação foi concluída com êxito.", logged);
     }
 }
