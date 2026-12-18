@@ -106,7 +106,7 @@ internal sealed class IsoBaseImageSource(Func<char, string> isoRootFromDrive) : 
     public async Task CreateAsync(BaseImageContext context)
     {
         var iso = context.Options.SourceIsoPath!;
-        var drive = await MountIsoAsync(context, iso).ConfigureAwait(false);
+        var drive = await IsoDisk.MountAsync(context.Runner, iso, context.Log, context.Ct).ConfigureAwait(false);
         try
         {
             var root = isoRootFromDrive(drive);
@@ -154,41 +154,7 @@ internal sealed class IsoBaseImageSource(Func<char, string> isoRootFromDrive) : 
         }
         finally
         {
-            await DismountIsoAsync(context, iso).ConfigureAwait(false);
-        }
-    }
-
-    private static string PsQuote(string value) => "'" + value.Replace("'", "''") + "'";
-
-    private static async Task<char> MountIsoAsync(BaseImageContext context, string iso)
-    {
-        var lines = new List<string>();
-        var script = $"(Mount-DiskImage -ImagePath {PsQuote(iso)} -PassThru | Get-Volume).DriveLetter";
-        var command = new CommandSpec("powershell.exe", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"{script}\"");
-        context.Log("> " + command);
-        var exit = await context.Runner.RunAsync(command, lines.Add, context.Ct).ConfigureAwait(false);
-        var letter = lines.Select(l => l.Trim()).FirstOrDefault(l => l.Length == 1 && char.IsLetter(l[0]));
-        if (exit != 0 || letter is null)
-        {
-            throw new BuildException($"Não foi possível montar a ISO.{Environment.NewLine}{string.Join(Environment.NewLine, lines)}");
-        }
-
-        return letter[0];
-    }
-
-    private static async Task DismountIsoAsync(BaseImageContext context, string iso)
-    {
-        try
-        {
-            var script = $"Dismount-DiskImage -ImagePath {PsQuote(iso)} | Out-Null";
-            await context.Runner.RunAsync(
-                new CommandSpec("powershell.exe", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command \"{script}\""),
-                line => ToolExecution.LogLine(context.Log, line),
-                CancellationToken.None).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
-        {
-            context.Log("Aviso ao desmontar a ISO: " + ex.Message);
+            await IsoDisk.DismountAsync(context.Runner, iso, context.Log).ConfigureAwait(false);
         }
     }
 }

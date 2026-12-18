@@ -61,8 +61,11 @@ namespace WinPEBuilder.Launcher
                 AddIcon(ManifestReader.ProgramKey(program), ProgramRunner.LoadIcon(runner.ExePath(program), 32), program.Name, program, program.Exe);
             }
 
+            // Ferramenta embutida: sem posição no layout do editor, cai na primeira célula livre (nunca desloca os ícones do usuário).
+            AddIcon(ResolutionIconKey, ResolutionTool.CreateIcon(32), ResolutionTool.Title, new SystemTool(), "Mudar a resolução da tela (volta sozinha se não for confirmada)");
+
             var message = notice;
-            if (string.IsNullOrEmpty(message) && _icons.Count == 0)
+            if (string.IsNullOrEmpty(message) && _icons.Count <= 1)
             {
                 message = "Nenhum programa na área de trabalho. Use o menu Iniciar.";
             }
@@ -99,7 +102,23 @@ namespace WinPEBuilder.Launcher
                 _taskbar.DockToBottom(screen);
                 Native.SetWorkArea(usable);
                 Activated += (s, e) => Native.SendToBottom(Handle);
+                Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
             }
+        }
+
+        private const string ResolutionIconKey = "s:resolucao";
+
+        /// <summary>A resolução mudou (pela ferramenta embutida ou pelo driver): refaz o tamanho da área de trabalho, da barra e dos ícones.</summary>
+        private void OnDisplaySettingsChanged(object sender, EventArgs e)
+        {
+            var screen = Screen.PrimaryScreen.Bounds;
+            var usable = new Rectangle(screen.Left, screen.Top, screen.Width, screen.Height - TaskbarForm.BarHeight);
+            AppLog.Write("Resolução alterada: " + screen.Width + "x" + screen.Height);
+            Bounds = usable;
+            _taskbar.DockToBottom(screen);
+            Native.SetWorkArea(usable);
+            LayoutIcons();
+            Invalidate();
         }
 
         private void ShowInStartTaskbar(bool preview)
@@ -215,6 +234,12 @@ namespace WinPEBuilder.Launcher
 
         private void ActivateIcon(DesktopIcon icon)
         {
+            if (icon.Payload is SystemTool)
+            {
+                ResolutionTool.Show(this, _preview);
+                return;
+            }
+
             var program = icon.Payload as ProgramItem;
             if (program != null)
             {
@@ -312,6 +337,11 @@ namespace WinPEBuilder.Launcher
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
+            if (!_preview)
+            {
+                Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+            }
+
             if (!_preview && !_originalWorkArea.IsEmpty)
             {
                 Native.SetWorkArea(_originalWorkArea);

@@ -9,20 +9,26 @@ namespace WinPEBuilder.Launcher
     internal static class Program
     {
         /// <summary>
-        /// Uso: WinPELauncher.exe [--preview] [--manifest "C:\...\programs.json"]
+        /// Uso: WinPELauncher.exe [--preview] [--resolution] [--manifest "C:\...\programs.json"]
         /// Sem argumentos: acha a pasta Arquivos por %ARQUIVOS% (ou varrendo as unidades) e vira a área de trabalho.
         /// --preview: janela normal para testar no Windows comum (não mexe na área de trabalho nem desliga nada).
+        /// --resolution: abre só a ferramenta de resolução de tela (sem virar a área de trabalho).
         /// </summary>
         [STAThread]
         private static int Main(string[] args)
         {
             var preview = false;
+            var onlyResolution = false;
             string manifestPath = null;
             for (var i = 0; i < args.Length; i++)
             {
                 if (string.Equals(args[i], "--preview", StringComparison.OrdinalIgnoreCase))
                 {
                     preview = true;
+                }
+                else if (string.Equals(args[i], "--resolution", StringComparison.OrdinalIgnoreCase))
+                {
+                    onlyResolution = true;
                 }
                 else if (string.Equals(args[i], "--manifest", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                 {
@@ -34,6 +40,17 @@ namespace WinPEBuilder.Launcher
             Application.SetCompatibleTextRenderingDefault(false);
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
             Application.ThreadException += (s, e) => AppLog.Write("Erro não tratado: " + e.Exception);
+
+            if (onlyResolution)
+            {
+                // Só a ferramenta de resolução (ex.: chamada por um startup.cmd ou atalho), sem virar a área de trabalho.
+                using (var form = new ResolutionForm(new ResolutionChanger(new WindowsDisplayApi()), preview))
+                {
+                    Application.Run(form);
+                }
+
+                return 0;
+            }
 
             string filesRoot;
             if (manifestPath != null)
@@ -53,8 +70,8 @@ namespace WinPEBuilder.Launcher
             string notice = null;
             if (manifestPath == null || !File.Exists(manifestPath))
             {
-                notice = "programs.json não encontrado: nenhum programa foi configurado nesta mídia.";
-                AppLog.Write(notice);
+                // Sem programs.json = nenhum programa configurado (o launcher continua útil: menu Iniciar, resolução de tela).
+                AppLog.Write("programs.json não encontrado: nenhum programa foi configurado nesta mídia.");
             }
             else
             {

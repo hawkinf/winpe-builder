@@ -174,7 +174,7 @@ public sealed class ImageMountTests : IDisposable
         var runner = new ScriptedRunner(c => IsReg(c, "query") ? (0, []) : (HivesStuck, []));
         var image = Make(runner);
 
-        var ex = await Assert.ThrowsAsync<BuildException>(image.ReleaseLeftoverAsync);
+        var ex = await Assert.ThrowsAsync<BuildException>(() => image.ReleaseLeftoverAsync());
 
         Assert.Equal(image.StuckMessage, ex.Message);
         Assert.Contains("Reinicie", ex.Message);

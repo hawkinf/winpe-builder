@@ -252,11 +252,12 @@ public sealed class LauncherTests : IDisposable
         };
 
     [Fact]
-    public void InstallLauncher_OnlyWithProgramsAdkSourceAndPath()
+    public void InstallLauncher_OnlyWithAdkSourceAndPath_ProgramsOrNot()
     {
         var p = FakeProgram("A");
         Assert.True(Options([p], "x.exe").InstallLauncher);
-        Assert.False(Options([], "x.exe").InstallLauncher);
+        Assert.True(Options([], "x.exe").InstallLauncher); // sem programas o launcher ainda traz o menu Iniciar e a resolução de tela
+        Assert.False(Options([], null).InstallLauncher);
         Assert.False(Options([p], null).InstallLauncher);
         Assert.False(Options([p], "x.exe", WinPeSourceKind.BootWimFromIso).InstallLauncher);
     }

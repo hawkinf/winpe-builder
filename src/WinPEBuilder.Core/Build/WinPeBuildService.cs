@@ -112,7 +112,7 @@ public sealed class WinPeBuildService(
 
         steps.Add(new("Aplicando ajustes (teclado, espaço temporário)", () => ConfigureAsync(run)));
 
-        if (o.EffectiveFilesMode != FilesMode.None)
+        if (o.EffectiveFilesMode != FilesMode.None || o.InstallLauncher)
         {
             steps.Add(new("Criando o script de inicialização (startnet.cmd)", () => WriteStartnetAsync(run)));
         }

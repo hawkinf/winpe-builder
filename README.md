@@ -19,6 +19,7 @@ arquivos e programas dentro. Ele baixa e instala sozinho o que for preciso (Wind
 - **Seus arquivos no WinPE:** pasta mapeada como `Z:` e `%ARQUIVOS%`, com `startup.cmd` opcional que roda sozinho.
 - **Programas com ícone** (desktop e menu Iniciar), por um launcher próprio que roda dentro do WinPE.
 - **Editor visual** com *preview* fiel, sem executar nada: arrastar, adicionar, remover, **gravar ou descartar**.
+- **Resolução de tela** dentro do WinPE: ícone na área de trabalho e item no menu Iniciar. Lista só as resoluções que o driver de vídeo aceita (testa antes de aplicar), pede confirmação com contagem de 15 s e **volta sozinha para a anterior** se você não confirmar ou se a troca falhar. O launcher agora vai em toda ISO de origem ADK, mesmo sem programas (adiciona o pacote .NET); `WinPELauncher.exe --resolution` abre só a ferramenta.
 - Pastas e **subpastas** na área de trabalho, **ordem manual** do menu Iniciar e **papel de parede** (imagem ou cor).
 
 ## Gravar e carregar configurações

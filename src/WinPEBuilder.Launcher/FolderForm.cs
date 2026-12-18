@@ -22,6 +22,11 @@ namespace WinPEBuilder.Launcher
         public List<ProgramItem> Programs { get; private set; }
     }
 
+    /// <summary>Marca o ícone embutido "Resolução de tela" (não é um programa do manifesto).</summary>
+    internal sealed class SystemTool
+    {
+    }
+
     /// <summary>Ícone de pasta desenhado em código (não depende do shell, que não existe no WinPE).</summary>
     internal static class FolderIcon
     {

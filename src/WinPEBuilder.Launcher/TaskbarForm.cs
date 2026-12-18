@@ -256,6 +256,9 @@ namespace WinPEBuilder.Launcher
                 _menu.Items.Add(CreateToolItem("PowerShell", powerShell, string.Empty));
             }
 
+            var resolution = new ToolStripMenuItem(ResolutionTool.Title + "…");
+            resolution.Click += (s, e) => ResolutionTool.Show(this, _preview);
+            _menu.Items.Add(resolution);
             _menu.Items.Add(new ToolStripSeparator());
             _menu.Items.Add(CreatePowerItem("Reiniciar", "reboot"));
             _menu.Items.Add(CreatePowerItem("Desligar", "shutdown"));

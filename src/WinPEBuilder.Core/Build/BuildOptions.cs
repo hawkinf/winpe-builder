@@ -75,14 +75,14 @@ public sealed record BuildOptions
     public FilesMode EffectiveFilesMode => FilesMode == FilesMode.None && Programs.Count > 0 ? FilesMode.OnIso : FilesMode;
 
     /// <summary>
-    /// Caminho do WinPELauncher.exe (área de trabalho + menu Iniciar dentro do WinPE). Quando informado, há programas
-    /// e a origem é o ADK, o launcher é instalado na imagem (e o pacote .NET é adicionado sozinho).
+    /// Caminho do WinPELauncher.exe (área de trabalho + menu Iniciar + ferramenta de resolução dentro do WinPE). Quando informado e a
+    /// origem é o ADK, o launcher é instalado na imagem (e o pacote .NET é adicionado sozinho), COM ou SEM programas.
     /// </summary>
     public string? LauncherExePath { get; init; }
 
     /// <summary>O launcher só roda com .NET Framework (pacote WinPE-NetFx), que só existe na origem ADK.</summary>
     public bool InstallLauncher =>
-        Programs.Count > 0 && Source == WinPeSourceKind.Adk && !string.IsNullOrWhiteSpace(LauncherExePath);
+        Source == WinPeSourceKind.Adk && !string.IsNullOrWhiteSpace(LauncherExePath);
 
     /// <summary>Pacotes realmente adicionados: os escolhidos mais o .NET quando o launcher será instalado.</summary>
     public IReadOnlyList<string> EffectiveComponents =>

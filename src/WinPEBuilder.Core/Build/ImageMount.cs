@@ -26,13 +26,16 @@ public sealed class ImageMount(IProcessRunner runner, AdkInstall kit, string mou
     private bool HasContent() =>
         Directory.Exists(mountDirectory) && Directory.EnumerateFileSystemEntries(mountDirectory).Any();
 
-    /// <summary>Monta o índice 1 de <paramref name="wimPath"/> na pasta. Falha do DISM vira <see cref="BuildException"/>.</summary>
-    public async Task MountAsync(string wimPath, CancellationToken cancellationToken)
+    /// <summary>
+    /// Monta o índice <paramref name="index"/> de <paramref name="wimPath"/> na pasta (só leitura se <paramref name="readOnly"/>: serve
+    /// para copiar arquivos de um install.wim; depois use <see cref="DiscardAsync"/>). Falha do DISM vira <see cref="BuildException"/>.
+    /// </summary>
+    public async Task MountAsync(string wimPath, CancellationToken cancellationToken, bool readOnly = false, int index = 1)
     {
         Directory.CreateDirectory(mountDirectory);
         await ToolExecution.ExecuteAsync(
             runner,
-            Dism($"/Mount-Image /ImageFile:{CommandSpec.Quote(wimPath)} /Index:1 /MountDir:{CommandSpec.Quote(mountDirectory)}"),
+            Dism($"/Mount-Image /ImageFile:{CommandSpec.Quote(wimPath)} /Index:{index} /MountDir:{CommandSpec.Quote(mountDirectory)}" + (readOnly ? " /ReadOnly" : string.Empty)),
             "DISM", log, cancellationToken).ConfigureAwait(false);
         IsMounted = true;
     }
@@ -65,9 +68,14 @@ public sealed class ImageMount(IProcessRunner runner, AdkInstall kit, string mou
     /// (a pasta ainda tem conteúdo), lança <see cref="BuildException"/> com <see cref="StuckMessage"/> — nunca se apaga por cima
     /// de uma imagem montada, porque o DISM não conseguiria mais desmontá-la.
     /// </summary>
-    public async Task ReleaseLeftoverAsync()
+    /// <param name="cleanupMountpoints">false quando outra montagem já rodou o /Cleanup-Mountpoints (que é global e demora).</param>
+    public async Task ReleaseLeftoverAsync(bool cleanupMountpoints = true)
     {
-        await ToolExecution.TryRunAsync(runner, Dism("/Cleanup-Mountpoints"), log).ConfigureAwait(false);
+        if (cleanupMountpoints)
+        {
+            await ToolExecution.TryRunAsync(runner, Dism("/Cleanup-Mountpoints"), log).ConfigureAwait(false);
+        }
+
         if (HasContent())
         {
             await TryUnmountOrUnloadHivesAsync().ConfigureAwait(false);

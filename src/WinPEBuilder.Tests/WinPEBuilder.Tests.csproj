@@ -26,6 +26,7 @@
     <Compile Include="..\WinPEBuilder.Launcher\Model\LauncherManifest.cs" Link="Launcher\LauncherManifest.cs" />
     <Compile Include="..\WinPEBuilder.Launcher\Model\WallpaperGeometry.cs" Link="Launcher\WallpaperGeometry.cs" />
     <Compile Include="..\WinPEBuilder.Launcher\Model\PeIconReader.cs" Link="Launcher\PeIconReader.cs" />
+    <Compile Include="..\WinPEBuilder.Launcher\Model\DisplayModes.cs" Link="Launcher\DisplayModes.cs" />
   </ItemGroup>
 
   <ItemGroup>
