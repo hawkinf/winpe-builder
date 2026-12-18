@@ -36,7 +36,7 @@ O restante deste documento é o retrato ORIGINAL (commit `cb480c1`) e foi mantid
 | S1 assinatura do instalador | RESOLVIDO | `AuthenticodeVerifier` usa WinVerifyTrust (hash + cadeia) e confere `O=` exato; testes com arquivo real da Microsoft e cópia adulterada |
 | S2 `reg.exe` por PATH | RESOLVIDO | caminho completo em System32 (`ImageMount`); `powershell.exe`/`explorer.exe` seguem por nome (baixo risco) |
 | S3 casamento do caminho do hive | ABERTO (baixo) | falha segura; sem mudança |
-| D7 `LICENSE` | ABERTO | decisão do dono do projeto |
+| D7 `LICENSE` | RESOLVIDO | licença MIT (copyright Hawk Informática), `LICENSE` na raiz e README atualizado |
 | D11 / item 16 fluxo real elevado, QEMU, pendrive, ADK x86 | ABERTO | exige administrador / VM / hardware |
 | Lixo de scripts PowerShell (PSScriptAnalyzer, 74 achados de baixa gravidade) | ABERTO | sem alteração |
 

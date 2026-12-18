@@ -156,4 +156,4 @@ Para ativar o hook localmente: `git config core.hooksPath .githooks`.
 
 ## Licença
 
-Ainda não definida pelo autor — enquanto não houver um arquivo `LICENSE`, valem os direitos autorais padrão (todos os direitos reservados).
+Licença MIT — veja o arquivo [`LICENSE`](LICENSE). Isso vale só para o código deste repositório: o Windows ADK e os programas de terceiros que você colocar no WinPE têm as licenças deles.
