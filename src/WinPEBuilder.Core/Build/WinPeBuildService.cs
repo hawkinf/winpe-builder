@@ -113,18 +113,12 @@ public sealed class WinPeBuildService(
             steps.Add(new("Adicionando pacotes opcionais", () => AddPackagesAsync(run)));
         }
 
-        // Ordem da Microsoft para atualizar o WinPE: pacotes opcionais, depois a atualização cumulativa, depois a limpeza.
-        if (o.UpdateEnabled)
-        {
-            steps.Add(new("Aplicando a atualização cumulativa (pode levar de 10 a 40 minutos)", () => ApplyUpdateAsync(run)));
-        }
+        // Ordem da Microsoft para atualizar o WinPE: pacotes opcionais, depois a atualização cumulativa (com a limpeza), depois o resto.
+        AddFeatureSteps(steps, run, BuildSlot.AfterPackages);
 
         steps.Add(new("Aplicando ajustes (teclado, espaço temporário)", () => ConfigureAsync(run)));
 
-        if (o.Wow64Enabled)
-        {
-            steps.Add(new("Adicionando o WOW64 (programas de 32 bits)", () => AddWow64Async(run)));
-        }
+        AddFeatureSteps(steps, run, BuildSlot.AfterAdjustments);
 
         if (o.EffectiveFilesMode != FilesMode.None || o.InstallLauncher)
         {
@@ -143,10 +137,7 @@ public sealed class WinPeBuildService(
 
         steps.Add(new("Desmontando e salvando o boot.wim", () => UnmountAsync(run)));
 
-        if (o.UpdateEnabled)
-        {
-            steps.Add(new("Compactando o boot.wim (remove o que a atualização substituiu)", () => CompactBootWimAsync(run)));
-        }
+        AddFeatureSteps(steps, run, BuildSlot.AfterCommit);
 
         if (o.EffectiveFilesMode == FilesMode.OnIso)
         {
@@ -155,6 +146,15 @@ public sealed class WinPeBuildService(
 
         steps.Add(new("Gerando a ISO (oscdimg)", () => CreateIsoAsync(run)));
         return steps;
+    }
+
+    /// <summary>Etapas das opções ligadas (<see cref="BuildFeatures"/>) que entram em <paramref name="slot"/>.</summary>
+    private void AddFeatureSteps(List<BuildStep> steps, BuildRun run, BuildSlot slot)
+    {
+        foreach (var step in BuildFeatures.EnabledFor(run.Options).SelectMany(f => f.Steps).Where(s => s.Slot == slot))
+        {
+            steps.Add(new(step.Name, () => step.Execute(new FeatureContext(runner, run.Kit, run.Layout, run.Options, _isoRoot, run.Log, run.Ct))));
+        }
     }
 
     // ---- etapas ---------------------------------------------------------------------------------------
@@ -234,47 +234,7 @@ public sealed class WinPeBuildService(
         }
     }
 
-    private Task AddWow64Async(BuildRun run) =>
-        new Wow64.Wow64Installer(runner, run.Kit, _isoRoot).InstallAsync(run.Options.Wow64IsoPath!, run.Layout, run.Log, run.Ct);
-
-    private async Task ApplyUpdateAsync(BuildRun run)
-    {
-        // O DISM usa a pasta temporária do sistema por padrão; a atualização precisa de alguns GB: fica na pasta de trabalho.
-        var scratch = Path.Combine(run.Layout.WorkDirectory, "dism-scratch");
-        Directory.CreateDirectory(scratch);
-        var image = $"/Image:{CommandSpec.Quote(run.Layout.Mount)}";
-        var scratchArg = $"/ScratchDir:{CommandSpec.Quote(scratch)}";
-
-        run.Log($"Atualização: aplicando {Path.GetFileName(run.Options.UpdatePackagePath)}…");
-        await DismAsync(run, $"{image} /Add-Package /PackagePath:{CommandSpec.Quote(run.Options.UpdatePackagePath!)} {scratchArg}").ConfigureAwait(false);
-
-        run.Log("Atualização: removendo os componentes substituídos (/ResetBase)…");
-        await DismAsync(run, $"{image} /Cleanup-Image /StartComponentCleanup /ResetBase {scratchArg}").ConfigureAwait(false);
-
-        if (DismInfo.MountedRevision(run.Layout.Mount) is { } revision)
-        {
-            run.Log($"Atualização: o WinPE agora é a revisão {revision}.");
-        }
-    }
-
     private Task UnmountAsync(BuildRun run) => run.Image.CommitAsync(run.Ct);
-
-    /// <summary>Exporta o índice para um boot.wim novo: o salvo depois da atualização guarda as versões antigas e fica bem maior.</summary>
-    private async Task CompactBootWimAsync(BuildRun run)
-    {
-        var boot = run.Layout.BootWim;
-        var compact = boot + ".novo";
-        if (File.Exists(compact))
-        {
-            File.Delete(compact);
-        }
-
-        await DismAsync(run, $"/Export-Image /SourceImageFile:{CommandSpec.Quote(boot)} /SourceIndex:1 /DestinationImageFile:{CommandSpec.Quote(compact)} /Compress:max /Bootable").ConfigureAwait(false);
-        var before = new FileInfo(boot).Length;
-        File.Delete(boot);
-        File.Move(compact, boot);
-        run.Log($"boot.wim: {before / (1024 * 1024)} MB → {new FileInfo(boot).Length / (1024 * 1024)} MB.");
-    }
 
     private async Task CreateIsoAsync(BuildRun run)
     {

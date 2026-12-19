@@ -217,8 +217,8 @@ public sealed class BuildServiceTests : IDisposable
         Assert.Contains((Options() with { UpdatePackagePath = x86 }).Validate(), e => e.Contains("outra arquitetura"));
         Assert.Contains((Options(WinPeArchitecture.X86) with { UpdatePackagePath = good }).Validate(), e => e.Contains("outra arquitetura"));
         Assert.Empty((Options(WinPeArchitecture.X86) with { UpdatePackagePath = x86 }).Validate());
-        Assert.False(BuildOptions.UpdateArchitectureMismatch("kb123.msu", WinPeArchitecture.X64)); // sem arquitetura no nome: não recusa
-        Assert.True(BuildOptions.UpdateArchitectureMismatch("windows11.0-kb5043080-arm64_x.msu", WinPeArchitecture.X64));
+        Assert.False(CumulativeUpdateFeature.ArchitectureMismatch("kb123.msu", WinPeArchitecture.X64)); // sem arquitetura no nome: não recusa
+        Assert.True(CumulativeUpdateFeature.ArchitectureMismatch("windows11.0-kb5043080-arm64_x.msu", WinPeArchitecture.X64));
         Assert.False(Options().UpdateEnabled);
 
         var deep = Options() with { UpdatePackagePath = good, WorkDirectory = @"C:\" + new string('p', 90) + @"\work\amd64" };
@@ -540,6 +540,86 @@ public sealed class BuildServiceTests : IDisposable
 
         Assert.Contains("Criando a base do WinPE (copype)", steps);
         Assert.DoesNotContain("Extraindo o boot.wim da ISO", steps);
+    }
+
+    [Fact]
+    public async Task Plan_UpdatePackagesAndFiles_RunsEveryStepInTheMicrosoftOrder()
+    {
+        var kit = FakeKit(WinPeArchitecture.X64, "WinPE-WMI");
+        var msu = Path.Combine(_temp, "windows11.0-kb5043080-x64_abc.msu");
+        Touch(msu);
+        var files = Path.Combine(_temp, "arquivos");
+        Touch(Path.Combine(files, "a.txt"));
+        var options = Options(components: ["WinPE-WMI"]) with { UpdatePackagePath = msu, FilesMode = FilesMode.OnIso, FilesFolder = files };
+        var bootWim = Path.Combine(options.WorkDirectory, "media", "sources", "boot.wim");
+        var runner = new ScriptedRunner(c =>
+        {
+            if (c.Arguments.StartsWith("/Export-Image"))
+            {
+                File.WriteAllBytes(bootWim + ".novo", [1]);
+            }
+
+            return FakeCopype(c, options.WorkDirectory);
+        });
+        var steps = new List<BuildProgress>();
+
+        await new WinPeBuildService(runner, new AdkLocator([kit.KitsRoot]), WorkRoot)
+            .BuildAsync(options, new SyncProgress<BuildProgress>(steps.Add), _ => { }, CancellationToken.None);
+
+        Assert.Equal(
+        [
+            "Preparando a pasta de trabalho",
+            "Criando a base do WinPE (copype)",
+            "Montando o boot.wim",
+            "Adicionando pacotes opcionais",
+            "Aplicando a atualização cumulativa (pode levar de 10 a 40 minutos)",
+            "Aplicando ajustes (teclado, espaço temporário)",
+            "Criando o script de inicialização (startnet.cmd)",
+            "Desmontando e salvando o boot.wim",
+            "Compactando o boot.wim (remove o que a atualização substituiu)",
+            "Copiando os arquivos para a mídia da ISO",
+            "Gerando a ISO (oscdimg)",
+            "Concluído",
+        ], steps.Select(s => s.Message));
+        Assert.All(steps, s => Assert.Equal(11, s.Total));
+    }
+
+    [Fact]
+    public async Task Plan_Wow64WithUpdate_ComesAfterTheAdjustments_AndBothCountInTheTotal()
+    {
+        var kit = FakeKit(WinPeArchitecture.X64);
+        var msu = Path.Combine(_temp, "windows11.0-kb5043080-x64_abc.msu");
+        var iso = Path.Combine(_temp, "win11.iso");
+        Touch(msu);
+        Touch(iso);
+        var isoRoot = Path.Combine(_temp, "isoroot");
+        Touch(Path.Combine(isoRoot, "sources", "install.wim"));
+        var options = Options() with { UpdatePackagePath = msu, Wow64IsoPath = iso };
+        var runner = new ScriptedRunner(c =>
+        {
+            if (c.FileName.EndsWith("powershell.exe", StringComparison.OrdinalIgnoreCase) && c.Arguments.Contains("Mount-DiskImage"))
+            {
+                return (0, ["E"]);
+            }
+
+            return c.Arguments.StartsWith("/Get-WimInfo") ? (0, ["Version : 10.0.26100"]) : FakeCopype(c, options.WorkDirectory);
+        });
+        var steps = new List<BuildProgress>();
+
+        // Sem arquivos do WOW64 na "ISO" a etapa falha: basta para ver a ordem até ela e o total planejado.
+        await Assert.ThrowsAsync<BuildException>(() => new WinPeBuildService(runner, new AdkLocator([kit.KitsRoot]), WorkRoot, _ => isoRoot)
+            .BuildAsync(options, new SyncProgress<BuildProgress>(steps.Add), _ => { }, CancellationToken.None));
+
+        Assert.Equal(
+        [
+            "Preparando a pasta de trabalho",
+            "Criando a base do WinPE (copype)",
+            "Montando o boot.wim",
+            "Aplicando a atualização cumulativa (pode levar de 10 a 40 minutos)",
+            "Aplicando ajustes (teclado, espaço temporário)",
+            "Adicionando o WOW64 (programas de 32 bits)",
+        ], steps.Select(s => s.Message));
+        Assert.All(steps, s => Assert.Equal(9, s.Total)); // + desmontar, compactar, ISO
     }
 
     private sealed class SyncProgress<T>(Action<T> handler) : IProgress<T>
