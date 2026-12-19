@@ -100,7 +100,7 @@ public sealed class ImageMount(IProcessRunner runner, AdkInstall kit, string mou
         }
 
         log("O desmonte não terminou; descarregando os hives do registro presos à imagem…");
-        var unloaded = await UnloadHivesAsync().ConfigureAwait(false);
+        var unloaded = await OfflineHive.UnloadLoadedFromAsync(runner, mountDirectory, log).ConfigureAwait(false);
         await ToolExecution.TryRunAsync(runner, Dism("/Cleanup-Wim"), log).ConfigureAwait(false);
         if (unloaded > 0 || HasContent())
         {
@@ -108,46 +108,4 @@ public sealed class ImageMount(IProcessRunner runner, AdkInstall kit, string mou
         }
     }
 
-    private static string RegExe => Path.Combine(Environment.SystemDirectory, "reg.exe");
-
-    /// <summary>Descarrega (reg unload) os hives de HKLM que vieram da pasta de montagem. Devolve quantos saíram.</summary>
-    private async Task<int> UnloadHivesAsync()
-    {
-        var lines = new List<string>();
-        try
-        {
-            await runner.RunAsync(new CommandSpec(RegExe, "query HKLM"), lines.Add, CancellationToken.None).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
-        {
-            log("Aviso na limpeza: " + ex.Message);
-            return 0;
-        }
-
-        var unloaded = 0;
-        foreach (var key in HiveKeys(lines, mountDirectory))
-        {
-            log("> reg unload " + key);
-            if (await ToolExecution.TryRunAsync(runner, new CommandSpec(RegExe, $"unload {CommandSpec.Quote(key)}"), log).ConfigureAwait(false) == 0)
-            {
-                unloaded++;
-            }
-        }
-
-        return unloaded;
-    }
-
-    /// <summary>
-    /// Chaves de HKLM (saída de "reg query HKLM") que são hives carregados de dentro de <paramref name="mountDirectory"/>.
-    /// O Windows nomeia o hive com o caminho do arquivo, com barras normais: {guid}C:/pasta/mount/Windows/...
-    /// </summary>
-    private static IReadOnlyList<string> HiveKeys(IEnumerable<string> regQueryLines, string mountDirectory)
-    {
-        var needle = Path.GetFullPath(mountDirectory).TrimEnd('\\').Replace('\\', '/') + "/";
-        return regQueryLines
-            .Select(l => l.Trim())
-            .Where(l => l.StartsWith(@"HKEY_LOCAL_MACHINE\", StringComparison.OrdinalIgnoreCase)
-                && l.Contains(needle, StringComparison.OrdinalIgnoreCase))
-            .ToList();
-    }
 }

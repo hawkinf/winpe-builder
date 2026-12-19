@@ -17,8 +17,6 @@ internal sealed class Wow64Installer(IProcessRunner runner, AdkInstall kit, Func
     private const string SourceMountFolderName = "wow64-src";
     private const string SourceHiveCopyFileName = "wow64-software.hive";
 
-    private static string RegExe => Path.Combine(Environment.SystemDirectory, "reg.exe");
-
     private static string SourceMountOf(BuildLayout layout) => Path.Combine(layout.WorkDirectory, SourceMountFolderName);
 
     private static string SourceHiveCopyOf(BuildLayout layout) => Path.Combine(layout.WorkDirectory, SourceHiveCopyFileName);
@@ -36,8 +34,8 @@ internal sealed class Wow64Installer(IProcessRunner runner, AdkInstall kit, Func
         }
 
         log("Liberando sobras do WOW64 de uma geração anterior (registro)…");
-        await ToolExecution.TryRunAsync(runner, new CommandSpec(RegExe, $"unload HKLM\\{TargetHiveName}"), log).ConfigureAwait(false);
-        await ToolExecution.TryRunAsync(runner, new CommandSpec(RegExe, $"unload HKLM\\{SourceHiveName}"), log).ConfigureAwait(false);
+        await OfflineHive.TryUnloadAsync(runner, OfflineHive.KeyOf(TargetHiveName), log).ConfigureAwait(false);
+        await OfflineHive.TryUnloadAsync(runner, OfflineHive.KeyOf(SourceHiveName), log).ConfigureAwait(false);
     }
 
     /// <summary>Segunda parte da limpeza (depois da imagem principal): desmonta o install.wim esquecido em wow64-src.</summary>
@@ -206,15 +204,15 @@ internal sealed class Wow64Installer(IProcessRunner runner, AdkInstall kit, Func
         File.SetAttributes(sourceCopy, FileAttributes.Normal);
 
         // Sobras de uma tentativa interrompida (os nomes são fixos): descarrega antes de carregar de novo.
-        await ToolExecution.TryRunAsync(runner, new CommandSpec(RegExe, $"unload HKLM\\{TargetHiveName}"), _ => { }).ConfigureAwait(false);
-        await ToolExecution.TryRunAsync(runner, new CommandSpec(RegExe, $"unload HKLM\\{SourceHiveName}"), _ => { }).ConfigureAwait(false);
+        await OfflineHive.TryUnloadAsync(runner, OfflineHive.KeyOf(TargetHiveName), _ => { }).ConfigureAwait(false);
+        await OfflineHive.TryUnloadAsync(runner, OfflineHive.KeyOf(SourceHiveName), _ => { }).ConfigureAwait(false);
 
-        await ToolExecution.ExecuteAsync(runner, new CommandSpec(RegExe, $"load HKLM\\{SourceHiveName} {CommandSpec.Quote(sourceCopy)}"), "reg load (origem)", log, ct).ConfigureAwait(false);
+        await OfflineHive.LoadAsync(runner, SourceHiveName, sourceCopy, "reg load (origem)", log, ct).ConfigureAwait(false);
         var sourceLoaded = true;
         var targetLoaded = false;
         try
         {
-            await ToolExecution.ExecuteAsync(runner, new CommandSpec(RegExe, $"load HKLM\\{TargetHiveName} {CommandSpec.Quote(targetHive)}"), "reg load (WinPE)", log, ct).ConfigureAwait(false);
+            await OfflineHive.LoadAsync(runner, TargetHiveName, targetHive, "reg load (WinPE)", log, ct).ConfigureAwait(false);
             targetLoaded = true;
 
             using (var baseKey = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
@@ -242,31 +240,13 @@ internal sealed class Wow64Installer(IProcessRunner runner, AdkInstall kit, Func
             GC.WaitForPendingFinalizers();
             if (targetLoaded)
             {
-                await UnloadAsync(TargetHiveName, log).ConfigureAwait(false);
+                await OfflineHive.UnloadAsync(runner, OfflineHive.KeyOf(TargetHiveName), log).ConfigureAwait(false);
             }
 
             if (sourceLoaded)
             {
-                await UnloadAsync(SourceHiveName, log).ConfigureAwait(false);
+                await OfflineHive.UnloadAsync(runner, OfflineHive.KeyOf(SourceHiveName), log).ConfigureAwait(false);
             }
         }
-    }
-
-    private async Task UnloadAsync(string hive, Action<string> log)
-    {
-        var command = new CommandSpec(RegExe, $"unload HKLM\\{hive}");
-        for (var attempt = 1; attempt <= 3; attempt++)
-        {
-            if (await ToolExecution.TryRunAsync(runner, command, log).ConfigureAwait(false) == 0)
-            {
-                return;
-            }
-
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            await Task.Delay(500 * attempt).ConfigureAwait(false);
-        }
-
-        log($"Aviso: não foi possível descarregar o hive {hive}; ele será limpo na próxima geração/reinício.");
     }
 }
