@@ -62,8 +62,14 @@ public static class ProgramIntake
     /// <param name="sourceRoot">A pasta importada.</param>
     /// <param name="desktopFolder">Nome da pasta da área de trabalho; null = não criar pasta; vazio = faltou o nome.</param>
     /// <param name="existingIds">Ids já usados pelos programas da lista.</param>
+    /// <param name="keepSubfolders">true = cada .exe vai para a subpasta da área de trabalho que espelha a subpasta onde está na origem.</param>
     public static IntakeResult FromFolder(
-        IReadOnlyList<IntakeRow> rows, string sourceRoot, string category, string? desktopFolder, IEnumerable<string> existingIds)
+        IReadOnlyList<IntakeRow> rows,
+        string sourceRoot,
+        string category,
+        string? desktopFolder,
+        IEnumerable<string> existingIds,
+        bool keepSubfolders = false)
     {
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(existingIds);
@@ -101,13 +107,38 @@ public static class ProgramIntake
                 CopyFolder = true,
                 ShowOnDesktop = row.Desktop,
                 ShowInStartMenu = row.StartMenu,
-                DesktopFolder = folderName ?? string.Empty,
+                DesktopFolder = folderName is not null && keepSubfolders
+                    ? MirroredFolder(folderName, sourceRoot, row.FullPath)
+                    : folderName ?? string.Empty,
             });
         }
 
         // Ids já são únicos (MakeId); a validação cobre nome, categoria, tamanhos de texto, lugar de exibição e pasta protegida.
         var problems = ProgramEntry.Validate(entries).Distinct().ToList();
         return problems.Count > 0 ? new IntakeResult([], problems) : new IntakeResult(entries, []);
+    }
+
+    /// <summary>Pasta da área de trabalho que espelha a subpasta do .exe dentro da pasta importada.</summary>
+    private static string MirroredFolder(string desktopFolder, string sourceRoot, string exePath)
+    {
+        var relative = Path.GetRelativePath(sourceRoot, Path.GetDirectoryName(exePath)!);
+        var segments = relative == "." ? [] : relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+        // Níveis além do limite (profundidade ou tamanho total) ficam no último nível permitido.
+        var folder = desktopFolder;
+        foreach (var segment in segments)
+        {
+            var name = segment.Trim();
+            var next = FolderPath.Normalize(FolderPath.Combine(folder, name[..Math.Min(name.Length, FolderPath.MaxSegmentLength)]));
+            if (next is null)
+            {
+                break;
+            }
+
+            folder = next;
+        }
+
+        return folder;
     }
 
     private static IntakeResult Fail(string message) => new([], [message]);

@@ -39,12 +39,16 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <CheckBox x:Name="ShowFolderCheck" VerticalAlignment="Center" Margin="0,0,10,0"
                       Content="Colocar esta pasta na área de trabalho (abre uma janela com todos os programas marcados):"
                       Checked="ShowFolder_Changed" Unchecked="ShowFolder_Changed"/>
             <TextBox x:Name="FolderNameBox" Grid.Column="1" MaxLength="120" VerticalContentAlignment="Center" IsEnabled="False"
                      ToolTip="Use / para criar subpastas (ex.: Ferramentas/Discos)"/>
+            <CheckBox x:Name="KeepSubfoldersCheck" Grid.Column="2" VerticalAlignment="Center" Margin="10,0,0,0" IsEnabled="False"
+                      Content="Manter as subpastas"
+                      ToolTip="Cada programa vai para a subpasta com o mesmo nome da subpasta onde está na origem (até 4 níveis)"/>
         </Grid>
 
         <WrapPanel Grid.Row="3" Margin="0,0,0,6">

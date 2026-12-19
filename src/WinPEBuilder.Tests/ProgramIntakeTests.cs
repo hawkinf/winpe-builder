@@ -145,6 +145,79 @@ public sealed class ProgramIntakeTests : IDisposable
     }
 
     [Fact]
+    public void FromFolder_KeepingSubfolders_MirrorsTheSourceTreeInsideTheDesktopFolder()
+    {
+        var root = Path.Combine(_temp, "app");
+        IntakeRow[] rows =
+        [
+            new(File_(@"app\a.exe"), "A", false, true),
+            new(File_(@"app\Discos\b.exe"), "B", false, true),
+            new(File_(@"app\Discos\Particoes\c.exe"), "C", false, true),
+        ];
+
+        var result = ProgramIntake.FromFolder(rows, root, "", "Ferramentas", [], keepSubfolders: true);
+
+        Assert.True(result.IsOk);
+        Assert.Equal(
+            ["Ferramentas", "Ferramentas/Discos", "Ferramentas/Discos/Particoes"],
+            result.Entries.Select(e => e.DesktopFolder));
+    }
+
+    [Fact]
+    public void FromFolder_KeepingSubfolders_DeeperThanTheLimit_StaysInTheDeepestAllowedLevel()
+    {
+        var deep = File_(@"app\a\b\c\d\e\x.exe");
+
+        var result = ProgramIntake.FromFolder([new(deep, "X", false, true)], Path.Combine(_temp, "app"), "", "F", [], keepSubfolders: true);
+
+        Assert.True(result.IsOk, string.Join(" | ", result.Problems));
+        Assert.Equal("F/a/b/c", Assert.Single(result.Entries).DesktopFolder);
+    }
+
+    [Fact]
+    public void FromFolder_KeepingSubfolders_LongSubfolderName_IsCutToTheSegmentLimit()
+    {
+        var longName = new string('n', FolderPath.MaxSegmentLength + 5);
+        var exe = File_($@"app\{longName}\x.exe");
+
+        var result = ProgramIntake.FromFolder([new(exe, "X", false, true)], Path.Combine(_temp, "app"), "", "F", [], keepSubfolders: true);
+
+        Assert.True(result.IsOk, string.Join(" | ", result.Problems));
+        Assert.Equal("F/" + new string('n', FolderPath.MaxSegmentLength), Assert.Single(result.Entries).DesktopFolder);
+    }
+
+    [Fact]
+    public void FromFolder_KeepingSubfolders_WithoutDesktopFolder_ProgramsStayLoose()
+    {
+        var exe = File_(@"app\Discos\x.exe");
+
+        var result = ProgramIntake.FromFolder([new(exe, "X", true, true)], Path.Combine(_temp, "app"), "", null, [], keepSubfolders: true);
+
+        Assert.Equal(string.Empty, Assert.Single(result.Entries).DesktopFolder);
+    }
+
+    [Fact]
+    public void FromFolder_KeepingSubfolders_TreeOpensInTheDesigner_AndSameNameInOtherCaseIsOneFolder()
+    {
+        var root = Path.Combine(_temp, "app");
+        IntakeRow[] rows =
+        [
+            new(File_(@"app\a.exe"), "A", false, true),
+            new(File_(@"app\Discos\b.exe"), "B", false, true),
+            new(File_(@"app\Rede\c.exe"), "C", false, true),
+        ];
+        var entries = ProgramIntake.FromFolder(rows, root, "", "Ferr", [], keepSubfolders: true).Entries;
+        var extra = entries[1] with { Id = "d", Name = "D", DesktopFolder = "ferr/DISCOS" };
+
+        var model = new DesignerModel([.. entries, extra], null);
+        var top = model.FolderContents("Ferr");
+
+        Assert.Equal(["Ferr/Discos", "Ferr/Rede"], top.Subfolders);
+        Assert.Equal(["a"], top.Programs.Select(p => p.Id));
+        Assert.Equal(["b", "d"], model.FolderContents("Ferr/Discos").Programs.Select(p => p.Id));
+    }
+
+    [Fact]
     public void FromFolder_InputProblems_AreFriendlyAndProduceNoEntries()
     {
         var a = File_(@"app\a.exe");

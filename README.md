@@ -36,6 +36,7 @@ No grupo **Programas no WinPE**, clique em **Abrir editor visual…**.
   **sobre uma pasta** coloca-o dentro dela.
 - **Adicionar:** pelos botões, ou **arrastando `.exe` e pastas do Explorer** direto para a tela. *Adicionar pasta de programas* lista os
   `.exe` da pasta (ignora desinstaladores), deixa marcar para cada um *menu Iniciar* e/ou *área de trabalho* e copia a pasta uma única vez.
+  Com *Manter as subpastas*, cada `.exe` vai para a subpasta da área de trabalho de mesmo nome da subpasta de origem (até 4 níveis).
 - **Editar / remover:** duplo clique edita (numa pasta, abre a janela dela); botão direito oferece editar, colocar em pasta nova, tirar da
   pasta e remover; `Delete` remove, `F2` renomeia pasta.
 - **Subpastas:** use `/` no nome da pasta (ex.: `Ferramentas/Discos`, até 4 níveis). Dentro da janela da pasta, duplo clique entra e `..` volta.

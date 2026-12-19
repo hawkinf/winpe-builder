@@ -147,8 +147,11 @@ public partial class FolderImportWindow : Window
               + (skipped > 0 ? $" ⚠ {skipped} programa(s) vieram DESMARCADOS: não executam num WinPE de {_architecture.ToDisplayName()}." : string.Empty);
     }
 
-    private void ShowFolder_Changed(object sender, RoutedEventArgs e) =>
+    private void ShowFolder_Changed(object sender, RoutedEventArgs e)
+    {
         FolderNameBox.IsEnabled = ShowFolderCheck.IsChecked == true;
+        KeepSubfoldersCheck.IsEnabled = FolderNameBox.IsEnabled;
+    }
 
     private void IncludeAll_Click(object sender, RoutedEventArgs e)
     {
@@ -190,7 +193,12 @@ public partial class FolderImportWindow : Window
 
         var rows = _rows.Where(r => r.Include).Select(r => new IntakeRow(r.FullPath, r.Name, r.Desktop, r.StartMenu)).ToList();
         var result = ProgramIntake.FromFolder(
-            rows, _root, CategoryBox.Text, ShowFolderCheck.IsChecked == true ? FolderNameBox.Text : null, _existingIds);
+            rows,
+            _root,
+            CategoryBox.Text,
+            ShowFolderCheck.IsChecked == true ? FolderNameBox.Text : null,
+            _existingIds,
+            keepSubfolders: KeepSubfoldersCheck.IsChecked == true);
         if (!result.IsOk)
         {
             Warn(string.Join(Environment.NewLine, result.Problems));
