@@ -251,7 +251,7 @@ public sealed class WinPeBuildService(
         run.Log("Atualização: removendo os componentes substituídos (/ResetBase)…");
         await DismAsync(run, $"{image} /Cleanup-Image /StartComponentCleanup /ResetBase {scratchArg}").ConfigureAwait(false);
 
-        if (Wow64.Wow64Installer.MountedRevision(run.Layout.Mount) is { } revision)
+        if (DismInfo.MountedRevision(run.Layout.Mount) is { } revision)
         {
             run.Log($"Atualização: o WinPE agora é a revisão {revision}.");
         }

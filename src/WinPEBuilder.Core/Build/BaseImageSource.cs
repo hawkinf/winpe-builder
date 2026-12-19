@@ -167,11 +167,8 @@ internal sealed class IsoBaseImageSource(Func<char, string> isoRootFromDrive) : 
             await ToolExecution.ExecuteAsync(context.Runner, export, "DISM", context.Log, context.Ct).ConfigureAwait(false);
 
             // Idioma do boot.wim da ISO (ex.: pt-BR): os pacotes de idioma dos opcionais precisam ser desse idioma.
-            var info = new List<string>();
-            await context.Runner.RunAsync(
-                new CommandSpec(context.Kit.DismExe, $"/Get-WimInfo /WimFile:{CommandSpec.Quote(context.Layout.BootWim)} /Index:1", Environment: context.Kit.BuildEnvironment()),
-                info.Add, context.Ct).ConfigureAwait(false);
-            context.ImageLanguage = DismInfo.DefaultLanguageOf(info);
+            var info = await DismInfo.ReadAsync(context.Runner, context.Kit, context.Layout.BootWim, context.Ct).ConfigureAwait(false);
+            context.ImageLanguage = info.Language;
             if (context.ImageLanguage is not null)
             {
                 context.Log($"Idioma do WinPE da ISO: {context.ImageLanguage}");

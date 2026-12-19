@@ -44,45 +44,18 @@ internal sealed class Wow64Installer(IProcessRunner runner, AdkInstall kit, Func
             ? new ImageMount(runner, kit, SourceMountOf(layout), log).ReleaseLeftoverAsync(cleanupMountpoints: false)
             : Task.CompletedTask;
 
-    /// <summary>"10.0.26100" a partir da saída do DISM /Get-WimInfo; null se não achar.</summary>
-    internal static string? ParseWimVersion(IEnumerable<string> dismLines) => DismInfo.Version(dismLines);
-
-    /// <summary>Revisão (UBR, ex.: 1742) do Windows montado, lida da versão do kernel; null se não houver kernel.</summary>
-    internal static int? MountedRevision(string mount)
+    /// <summary>Lê a informação do .wim e mostra no log só as linhas de versão/revisão.</summary>
+    private async Task<WimInfo> ReadWimInfoAsync(string wim, Action<string> log, CancellationToken ct)
     {
-        var kernel = Path.Combine(mount, "Windows", "System32", "ntoskrnl.exe");
-        if (!File.Exists(kernel))
-        {
-            return null;
-        }
-
-        var revision = System.Diagnostics.FileVersionInfo.GetVersionInfo(kernel).FilePrivatePart;
-        return revision > 0 ? revision : null;
-    }
-
-    /// <summary>Idioma padrão ("pt-BR"); null se não achar.</summary>
-    internal static string? ParseDefaultLanguage(IEnumerable<string> dismLines) => DismInfo.DefaultLanguageOf(dismLines);
-
-    /// <summary>Número de compilação (3º número) de "10.0.26100"; null se inválido.</summary>
-    internal static string? BuildNumber(string? version)
-    {
-        var parts = (version ?? string.Empty).Split('.');
-        return parts.Length >= 3 ? parts[2] : null;
-    }
-
-    private async Task<(string? Version, string? Language, int? Revision)> ReadWimInfoAsync(string wim, Action<string> log, CancellationToken ct)
-    {
-        var lines = new List<string>();
-        var command = new CommandSpec(kit.DismExe, $"/Get-WimInfo /WimFile:{CommandSpec.Quote(wim)} /Index:1", Environment: kit.BuildEnvironment());
-        log("> " + command);
-        await runner.RunAsync(command, lines.Add, ct).ConfigureAwait(false);
-        foreach (var line in lines.Where(l => l.Contains(':') && (l.Contains("Vers", StringComparison.OrdinalIgnoreCase) || l.Contains("Service Pack", StringComparison.OrdinalIgnoreCase)
+        log($"> DISM /Get-WimInfo /WimFile:{CommandSpec.Quote(wim)} /Index:1");
+        var info = await DismInfo.ReadAsync(runner, kit, wim, ct).ConfigureAwait(false);
+        foreach (var line in info.Lines.Where(l => l.Contains(':') && (l.Contains("Vers", StringComparison.OrdinalIgnoreCase) || l.Contains("Service Pack", StringComparison.OrdinalIgnoreCase)
             || l.Contains("ServicePack", StringComparison.OrdinalIgnoreCase))))
         {
             log("  " + line.Trim());
         }
 
-        return (DismInfo.Version(lines), DismInfo.DefaultLanguageOf(lines), DismInfo.Revision(lines));
+        return info;
     }
 
     public async Task InstallAsync(string isoPath, BuildLayout layout, Action<string> log, CancellationToken ct)
@@ -162,16 +135,15 @@ internal sealed class Wow64Installer(IProcessRunner runner, AdkInstall kit, Func
     /// <summary>Confere a versão e devolve o idioma padrão do Windows da ISO (null se desconhecido).</summary>
     private async Task<string?> EnsureSameBuildAsync(string installWim, string bootWim, string mount, Action<string> log, CancellationToken ct)
     {
-        var (source, language, sourceRevision) = await ReadWimInfoAsync(installWim, log, ct).ConfigureAwait(false);
-        var (target, _, targetRevision) = await ReadWimInfoAsync(bootWim, log, ct).ConfigureAwait(false);
+        var iso = await ReadWimInfoAsync(installWim, log, ct).ConfigureAwait(false);
+        var winpe = await ReadWimInfoAsync(bootWim, log, ct).ConfigureAwait(false);
+        var (source, language, sourceRevision) = (iso.Version, iso.Language, iso.Revision);
+        var target = winpe.Version;
         // O boot.wim (arquivo) só muda ao salvar: com a atualização cumulativa já aplicada na imagem montada, vale a revisão do kernel dela.
-        if (MountedRevision(mount) is { } mounted)
-        {
-            targetRevision = mounted;
-        }
+        var targetRevision = DismInfo.MountedRevision(mount) ?? winpe.Revision;
 
         log($"WOW64: versão do Windows da ISO = {source ?? "?"}; versão do WinPE = {target ?? "?"}.");
-        if (BuildNumber(source) is { } a && BuildNumber(target) is { } b && a != b)
+        if (iso.BuildNumber is { } a && winpe.BuildNumber is { } b && a != b)
         {
             throw new BuildException(
                 $"O WOW64 precisa vir de um Windows da MESMA versão do WinPE. A ISO escolhida é a versão {source} e o WinPE é {target}. " +

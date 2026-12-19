@@ -224,14 +224,43 @@ public sealed class Wow64Tests : IDisposable
         ];
         string[] portuguese = ["Versão: 10.0.19041.3636", "Detalhes da imagem", "Versão : 10.0.26100", "Build do Service Pack : 1"];
 
-        Assert.Equal("10.0.26100", Wow64Installer.ParseWimVersion(english));
-        Assert.Equal("10.0.26100", Wow64Installer.ParseWimVersion(portuguese));
-        Assert.Null(Wow64Installer.ParseWimVersion(["nada aqui"]));
-        Assert.Equal("pt-BR", Wow64Installer.ParseDefaultLanguage(["Languages :", "\tpt-BR (Default)"]));
-        Assert.Equal("en-US", Wow64Installer.ParseDefaultLanguage(["Idiomas :", "\ten-US (Padrão)"]));
-        Assert.Null(Wow64Installer.ParseDefaultLanguage(["sem idioma"]));
-        Assert.Equal("26100", Wow64Installer.BuildNumber("10.0.26100"));
-        Assert.Null(Wow64Installer.BuildNumber(null));
+        Assert.Equal("10.0.26100", DismInfo.Version(english));
+        Assert.Equal("10.0.26100", DismInfo.Version(portuguese));
+        Assert.Null(DismInfo.Version(["nada aqui"]));
+        Assert.Equal("pt-BR", DismInfo.DefaultLanguageOf(["Languages :", "\tpt-BR (Default)"]));
+        Assert.Equal("en-US", DismInfo.DefaultLanguageOf(["Idiomas :", "\ten-US (Padrão)"]));
+        Assert.Null(DismInfo.DefaultLanguageOf(["sem idioma"]));
+        Assert.Equal("26100", DismInfo.BuildNumber("10.0.26100"));
+        Assert.Null(DismInfo.BuildNumber(null));
+    }
+
+    [Fact]
+    public async Task ReadWimInfo_RunsGetWimInfoOnIndex1_AndParsesVersionLanguageAndRevision()
+    {
+        var kit = new AdkInstall(Path.Combine(_temp, "kit"));
+        var runner = new ScriptedRunner(_ => (0, ["Version : 10.0.26100", "ServicePack Build : 1742", "Languages :", "\tpt-BR (Default)"]));
+
+        var info = await DismInfo.ReadAsync(runner, kit, @"D:\sources\install.wim", CancellationToken.None);
+
+        Assert.Equal(("10.0.26100", "pt-BR", (int?)1742, "26100"), (info.Version, info.Language, info.Revision, info.BuildNumber));
+        var command = Assert.Single(runner.Commands);
+        Assert.Equal(kit.DismExe, command.FileName);
+        Assert.Equal("/Get-WimInfo /WimFile:\"D:\\sources\\install.wim\" /Index:1", command.Arguments);
+    }
+
+    [Fact]
+    public void MountedRevision_ReadsTheKernelOfTheMountedImage_NullWithoutAVersionedKernel()
+    {
+        var mount = Path.Combine(_temp, "mount");
+        var kernel = Path.Combine(mount, "Windows", "System32", "ntoskrnl.exe");
+        Assert.Null(DismInfo.MountedRevision(mount));          // sem kernel
+
+        Directory.CreateDirectory(Path.GetDirectoryName(kernel)!);
+        File.WriteAllText(kernel, "não é um executável");
+        Assert.Null(DismInfo.MountedRevision(mount));          // sem informação de versão
+
+        File.Copy(Path.Combine(Environment.SystemDirectory, "ntoskrnl.exe"), kernel, overwrite: true);
+        Assert.True(DismInfo.MountedRevision(mount) > 0);      // kernel real: a revisão (UBR) do Windows deste PC
     }
 
     // ---- opções ----
