@@ -161,4 +161,71 @@ public sealed class DisplayModesTests
         Assert.Throws<ArgumentNullException>(() => new ResolutionChanger(null));
         Assert.Throws<ArgumentNullException>(() => new ResolutionChanger(Fake()).TryChange(null));
     }
+
+    // ---- confirmar ou reverter (sem resposta = voltar) ----
+
+    private static (FakeDisplay Fake, ResolutionChanger Changer, ChangeResult Applied) AppliedChange()
+    {
+        var fake = Fake(M(1920, 1080), M(1024, 768));
+        var changer = new ResolutionChanger(fake);
+        var applied = changer.TryChange(M(1920, 1080));
+        Assert.Equal(ChangeOutcome.Applied, applied.Outcome);
+        fake.Calls.Clear();
+        return (fake, changer, applied);
+    }
+
+    [Fact]
+    public void ConfirmOrRevert_UserKeeps_StaysOnTheNewResolution()
+    {
+        var (fake, changer, applied) = AppliedChange();
+
+        Assert.Equal(ConfirmOutcome.Kept, changer.ConfirmOrRevert(applied, () => true));
+        Assert.Equal((1920, 1080), (fake.Now.Width, fake.Now.Height));
+        Assert.Empty(fake.Calls);
+    }
+
+    [Fact]
+    public void ConfirmOrRevert_NoConfirmation_GoesBackToThePrevious()
+    {
+        var (fake, changer, applied) = AppliedChange();
+
+        Assert.Equal(ConfirmOutcome.Reverted, changer.ConfirmOrRevert(applied, () => false));
+        Assert.Equal(["apply 1024x768"], fake.Calls);
+        Assert.Equal((1024, 768), (fake.Now.Width, fake.Now.Height));
+    }
+
+    [Fact]
+    public void ConfirmOrRevert_AskingFails_IsTreatedAsNoConfirmation()
+    {
+        var (fake, changer, applied) = AppliedChange();
+
+        Assert.Equal(ConfirmOutcome.Reverted, changer.ConfirmOrRevert(applied, () => throw new InvalidOperationException("janela não abriu")));
+        Assert.Equal((1024, 768), (fake.Now.Width, fake.Now.Height));
+    }
+
+    [Fact]
+    public void ConfirmOrRevert_RevertFails_IsReported_AndOnlyAppliedChangesCanBeConfirmed()
+    {
+        var (fake, changer, applied) = AppliedChange();
+        fake.FailOnApply.Add((1024, 768));
+
+        Assert.Equal(ConfirmOutcome.RevertFailed, changer.ConfirmOrRevert(applied, () => false));
+        Assert.Throws<ArgumentException>(() => changer.ConfirmOrRevert(new ChangeResult { Outcome = ChangeOutcome.Rejected }, () => true));
+        Assert.Throws<ArgumentNullException>(() => changer.ConfirmOrRevert(applied, null));
+    }
+
+    [Fact]
+    public void Countdown_ExpiresExactlyAfterItsSeconds_AndShowsTheTimeLeft()
+    {
+        var countdown = new ConfirmCountdown(3);
+        Assert.Contains("3 s", countdown.Text);
+
+        Assert.False(countdown.Tick());
+        Assert.False(countdown.Tick());
+        Assert.Contains("1 s", countdown.Text);
+        Assert.True(countdown.Tick());   // 3º segundo: expirou = reverter
+        Assert.True(countdown.Tick());   // continua expirado
+        Assert.Equal(0, countdown.SecondsLeft);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ConfirmCountdown(0));
+    }
 }

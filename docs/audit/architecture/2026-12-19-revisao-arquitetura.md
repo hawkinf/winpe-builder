@@ -94,3 +94,17 @@ Não achei oportunidade com benefício mensurável. As etapas lentas são extern
 4. A3, A5 (pequenos), A6 e A7 (oportunistas).
 
 *Nenhum código foi alterado nesta revisão.*
+
+## Execução (mesmo dia, a pedido do usuário: "faça todos A1–A7")
+
+| Item | Commit | O que ficou | Testes |
+|---|---|---|---|
+| A1 | `59c6a8c` | `PrepareWorkDirectoryAsync` libera hives WPB_WOW_* → imagem principal → `wow64-src` | +3 (`StaleWow64*`, `WithoutWow64Leftovers…`) |
+| A2 | `96a24eb` | `Core/Build/OfflineHive` (único dono do reg.exe) usado por `ImageMount` e `Wow64Installer` | +6 (`OfflineHiveTests`) |
+| A3 | `d444e58` | `DismInfo.ReadAsync`/`WimInfo`/`MountedRevision`/`BuildNumber`; atualização não usa mais o namespace Wow64 | +2 |
+| A4 | `f489244` | `IBuildFeature` + `BuildSlot`; `Wow64Feature`, `CumulativeUpdateFeature`; `BuildOptions.Validate` e `PlanSteps` sem regra de opção | +2 de ordem (escritos e verdes ANTES da mudança) |
+| A5 | `771ef75` | `WinPeTarget` (arquitetura + WOW64); **bug corrigido**: a dica da tela principal avisava "não executam" para 32 bits com WOW64 ligado | +2 |
+| A6 | `0b43f35` | validação com pasta fixa (borda 80/81), guarda com explicação nos testes que rodam a atualização, pasta padrão do app cabe no limite | +1 (e 1 reescrito) |
+| A7 | (este commit) | `ResolutionChanger.ConfirmOrRevert` (sem "manter", Esc, tempo esgotado ou erro ao perguntar = voltar) e `ConfirmCountdown`; a janela só pergunta | +5 |
+
+Total: 408 → 429 testes, 0 avisos, format limpo. Não verificado de verdade (exige admin/VM): interromper o app no meio do WOW64 e gerar de novo; a janela de confirmação de resolução no WinPE real depois da mudança.

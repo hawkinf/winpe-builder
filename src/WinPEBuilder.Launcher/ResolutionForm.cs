@@ -160,24 +160,27 @@ namespace WinPEBuilder.Launcher
                     MessageBox.Show(this, "Não foi possível aplicar " + target + " nem restaurar a anterior. Tente outra resolução.", ResolutionTool.Title, MessageBoxButtons.OK, MessageBoxIcon.Error);
                     break;
                 case ChangeOutcome.Applied:
-                    ConfirmOrRevert(result.Previous);
+                    ConfirmOrRevert(result);
                     break;
             }
 
             Fill();
         }
 
-        private void ConfirmOrRevert(DisplayMode previous)
+        private void ConfirmOrRevert(ChangeResult applied)
         {
-            bool keep;
-            using (var confirm = new ConfirmResolutionForm(15))
+            // A decisão (sem "manter" = voltar) fica no ResolutionChanger; aqui só se pergunta.
+            var outcome = _changer.ConfirmOrRevert(applied, () =>
             {
-                keep = confirm.ShowDialog() == DialogResult.Yes;
-            }
+                using (var confirm = new ConfirmResolutionForm(15))
+                {
+                    return confirm.ShowDialog() == DialogResult.Yes;
+                }
+            });
 
-            if (!keep && !_changer.Revert(previous))
+            if (outcome == ConfirmOutcome.RevertFailed)
             {
-                MessageBox.Show(this, "Não foi possível voltar para " + previous + ". Escolha outra resolução na lista.", ResolutionTool.Title, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(this, "Não foi possível voltar para " + applied.Previous + ". Escolha outra resolução na lista.", ResolutionTool.Title, MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
     }
@@ -187,11 +190,11 @@ namespace WinPEBuilder.Launcher
     {
         private readonly Label _text = new Label();
         private readonly Timer _timer = new Timer { Interval = 1000 };
-        private int _left;
+        private readonly ConfirmCountdown _countdown;
 
         public ConfirmResolutionForm(int seconds)
         {
-            _left = seconds;
+            _countdown = new ConfirmCountdown(seconds);
             Text = ResolutionTool.Title;
             Font = SystemFonts.MessageBoxFont;
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -212,10 +215,9 @@ namespace WinPEBuilder.Launcher
             UpdateText();
             _timer.Tick += (s, e) =>
             {
-                _left--;
-                if (_left <= 0)
+                if (_countdown.Tick())
                 {
-                    DialogResult = DialogResult.No;
+                    DialogResult = DialogResult.No; // tempo esgotado = reverter
                     return;
                 }
 
@@ -226,7 +228,7 @@ namespace WinPEBuilder.Launcher
 
         private void UpdateText()
         {
-            _text.Text = "Manter esta resolução?" + Environment.NewLine + "Voltando à anterior em " + _left + " s se você não confirmar.";
+            _text.Text = _countdown.Text;
         }
 
         protected override void Dispose(bool disposing)

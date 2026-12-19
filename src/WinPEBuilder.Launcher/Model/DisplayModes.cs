@@ -159,5 +159,83 @@ namespace WinPEBuilder.Launcher.Model
         {
             return previous != null && _api.Apply(previous) == 0;
         }
+
+        /// <summary>
+        /// Depois de uma troca <see cref="ChangeOutcome.Applied"/>: pergunta se mantém e, se a resposta não for "manter" (inclusive
+        /// tempo esgotado, Esc ou erro ao perguntar — com a tela preta o usuário não consegue responder), volta para a anterior.
+        /// </summary>
+        public ConfirmOutcome ConfirmOrRevert(ChangeResult applied, Func<bool> userKeeps)
+        {
+            if (applied == null || applied.Outcome != ChangeOutcome.Applied)
+            {
+                throw new ArgumentException("Só uma troca aplicada pode ser confirmada.", "applied");
+            }
+
+            if (userKeeps == null)
+            {
+                throw new ArgumentNullException("userKeeps");
+            }
+
+            bool keep;
+            try
+            {
+                keep = userKeeps();
+            }
+            catch (Exception)
+            {
+                keep = false;
+            }
+
+            if (keep)
+            {
+                return ConfirmOutcome.Kept;
+            }
+
+            return Revert(applied.Previous) ? ConfirmOutcome.Reverted : ConfirmOutcome.RevertFailed;
+        }
+    }
+
+    public enum ConfirmOutcome
+    {
+        /// <summary>O usuário confirmou: fica a nova resolução.</summary>
+        Kept,
+
+        /// <summary>Sem confirmação: voltou para a anterior.</summary>
+        Reverted,
+
+        /// <summary>Sem confirmação e não deu para voltar (situação extrema).</summary>
+        RevertFailed,
+    }
+
+    /// <summary>Contagem regressiva do "Manter esta resolução?": a cada segundo um <see cref="Tick"/>; ao chegar a zero, expira (= reverter).</summary>
+    public sealed class ConfirmCountdown
+    {
+        public ConfirmCountdown(int seconds)
+        {
+            if (seconds < 1)
+            {
+                throw new ArgumentOutOfRangeException("seconds");
+            }
+
+            SecondsLeft = seconds;
+        }
+
+        public int SecondsLeft { get; private set; }
+
+        /// <summary>Passou um segundo. true quando o tempo acabou.</summary>
+        public bool Tick()
+        {
+            if (SecondsLeft > 0)
+            {
+                SecondsLeft--;
+            }
+
+            return SecondsLeft == 0;
+        }
+
+        public string Text
+        {
+            get { return "Manter esta resolução?" + Environment.NewLine + "Voltando à anterior em " + SecondsLeft + " s se você não confirmar."; }
+        }
     }
 }
