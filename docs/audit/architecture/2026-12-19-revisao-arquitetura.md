@@ -28,6 +28,9 @@ O BASELINE §0 ainda diz 359 testes: está desatualizado (não é regressão; es
 
 ### A1 — REGRESSÃO: a limpeza de sobras não conhece as montagens nem os hives do WOW64 · **Forte**
 
+> **Corrigido no mesmo dia** (ver o Log do `docs/STATUS.md`): `Wow64Installer.ReleaseHivesLeftoverAsync`/`ReleaseMountLeftoverAsync`
+> chamados por `PrepareWorkDirectoryAsync`; testes `StaleWow64*` e `WithoutWow64Leftovers_NoRegistryCommandIsRun` em `BuildServiceTests`.
+
 - **Evidência.** `WinPeBuildService.PrepareWorkDirectoryAsync` (`WinPeBuildService.cs:169`) só chama `run.Image.ReleaseLeftoverAsync()`, que cuida da pasta `work\mount`. O WOW64 cria uma **segunda** montagem em `work\wow64-src` (`Wow64Installer.cs:64-65`) e carrega dois hives de **nome fixo**, `HKLM\WPB_WOW_SRC` (arquivo `work\wow64-software.hive`) e `HKLM\WPB_WOW_DST` (o SOFTWARE de `work\mount`) (`Wow64Installer.cs:174-188`). O `ImageMount.HiveKeys` (`ImageMount.cs:144-151`) só acha hives cujo nome contém o caminho da pasta de montagem, então não acha nenhum dos dois.
 - **Cenário.** O processo morre durante o WOW64, sem reiniciar o PC (fechado à força, travou, `taskkill`). Na geração seguinte, `/Cleanup-Mountpoints` não desmonta uma montagem válida, o `wow64-src` continua montado e o `.hive` continua carregado. `DeleteDirectory` falha e o usuário vê a mensagem "pasta presa". As regras 1 e 2 do BASELINE §8 ("liberar montagem esquecida antes de apagar"; "desmontar sempre") passam a valer só para uma das duas montagens.
 - **Custo.** Pequeno, ~30 linhas: liberar também `work\wow64-src` com `ReleaseLeftoverAsync(cleanupMountpoints: false)`, parâmetro que já existe para isso, e descarregar os dois nomes fixos antes de apagar.

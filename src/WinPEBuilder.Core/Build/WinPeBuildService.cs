@@ -165,8 +165,11 @@ public sealed class WinPeBuildService(
         if (Directory.Exists(work))
         {
             run.Log("Limpando restos de uma geração anterior…");
-            // Sobras de montagem de uma execução interrompida impediriam apagar a pasta.
+            // Sobras de montagem de uma execução interrompida impediriam apagar a pasta. Os hives do WOW64 saem primeiro (o do
+            // WinPE segura a imagem principal); o install.wim do WOW64 sai depois, sem repetir o /Cleanup-Mountpoints global.
+            await Wow64.Wow64Installer.ReleaseHivesLeftoverAsync(runner, run.Layout, run.Log).ConfigureAwait(false);
             await run.Image.ReleaseLeftoverAsync().ConfigureAwait(false);
+            await Wow64.Wow64Installer.ReleaseMountLeftoverAsync(runner, run.Kit, run.Layout, run.Log).ConfigureAwait(false);
 
             try
             {

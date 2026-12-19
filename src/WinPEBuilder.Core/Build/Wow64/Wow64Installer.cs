@@ -14,7 +14,37 @@ internal sealed class Wow64Installer(IProcessRunner runner, AdkInstall kit, Func
     private const string SourceHiveName = "WPB_WOW_SRC";
     private const string TargetHiveName = "WPB_WOW_DST";
 
+    private const string SourceMountFolderName = "wow64-src";
+    private const string SourceHiveCopyFileName = "wow64-software.hive";
+
     private static string RegExe => Path.Combine(Environment.SystemDirectory, "reg.exe");
+
+    private static string SourceMountOf(BuildLayout layout) => Path.Combine(layout.WorkDirectory, SourceMountFolderName);
+
+    private static string SourceHiveCopyOf(BuildLayout layout) => Path.Combine(layout.WorkDirectory, SourceHiveCopyFileName);
+
+    /// <summary>
+    /// Antes de apagar a pasta de trabalho: libera o que uma geração interrompida no meio do WOW64 deixou preso — os dois hives de
+    /// nome fixo (o do WinPE segura a imagem principal, então sai ANTES de ela ser liberada) e o install.wim montado em wow64-src.
+    /// Sem sobras do WOW64 não roda nada. Se o install.wim continuar montado, lança <see cref="BuildException"/> e não apaga nada.
+    /// </summary>
+    internal static async Task ReleaseHivesLeftoverAsync(IProcessRunner runner, BuildLayout layout, Action<string> log)
+    {
+        if (!File.Exists(SourceHiveCopyOf(layout)) && !Directory.Exists(SourceMountOf(layout)))
+        {
+            return;
+        }
+
+        log("Liberando sobras do WOW64 de uma geração anterior (registro)…");
+        await ToolExecution.TryRunAsync(runner, new CommandSpec(RegExe, $"unload HKLM\\{TargetHiveName}"), log).ConfigureAwait(false);
+        await ToolExecution.TryRunAsync(runner, new CommandSpec(RegExe, $"unload HKLM\\{SourceHiveName}"), log).ConfigureAwait(false);
+    }
+
+    /// <summary>Segunda parte da limpeza (depois da imagem principal): desmonta o install.wim esquecido em wow64-src.</summary>
+    internal static Task ReleaseMountLeftoverAsync(IProcessRunner runner, AdkInstall kit, BuildLayout layout, Action<string> log) =>
+        Directory.Exists(SourceMountOf(layout))
+            ? new ImageMount(runner, kit, SourceMountOf(layout), log).ReleaseLeftoverAsync(cleanupMountpoints: false)
+            : Task.CompletedTask;
 
     /// <summary>"10.0.26100" a partir da saída do DISM /Get-WimInfo; null se não achar.</summary>
     internal static string? ParseWimVersion(IEnumerable<string> dismLines) => DismInfo.Version(dismLines);
@@ -61,7 +91,7 @@ internal sealed class Wow64Installer(IProcessRunner runner, AdkInstall kit, Func
     {
         log("WOW64: montando a ISO do Windows…");
         var drive = await IsoDisk.MountAsync(runner, isoPath, log, ct).ConfigureAwait(false);
-        var sourceMount = Path.Combine(layout.WorkDirectory, "wow64-src");
+        var sourceMount = SourceMountOf(layout);
         var source = new ImageMount(runner, kit, sourceMount, log);
         try
         {
@@ -171,7 +201,7 @@ internal sealed class Wow64Installer(IProcessRunner runner, AdkInstall kit, Func
         }
 
         // O hive montado só leitura não pode ser carregado direto (o Windows precisa criar arquivos de log ao lado): trabalha numa cópia.
-        var sourceCopy = Path.Combine(layout.WorkDirectory, "wow64-software.hive");
+        var sourceCopy = SourceHiveCopyOf(layout);
         File.Copy(sourceHive, sourceCopy, overwrite: true);
         File.SetAttributes(sourceCopy, FileAttributes.Normal);
 

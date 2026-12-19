@@ -323,6 +323,80 @@ public sealed class BuildServiceTests : IDisposable
         Assert.DoesNotContain(runner.Commands, c => c.FileName.EndsWith("reg.exe", StringComparison.OrdinalIgnoreCase) && c.Arguments.Contains(@"HKEY_LOCAL_MACHINE\SOFTWARE"));
     }
 
+    /// <summary>Simula uma geração que morreu no meio do WOW64: install.wim montado em wow64-src e os dois hives carregados.</summary>
+    private (string Wow64Mount, string HiveCopy) LeaveWow64Leftovers(BuildOptions options)
+    {
+        var wow64Mount = Path.Combine(options.WorkDirectory, "wow64-src");
+        Touch(Path.Combine(wow64Mount, "Windows", "System32", "config", "SOFTWARE"));
+        var hiveCopy = Path.Combine(options.WorkDirectory, "wow64-software.hive");
+        Touch(hiveCopy);
+        return (wow64Mount, hiveCopy);
+    }
+
+    private static bool IsRegUnload(CommandSpec c, string hive) =>
+        c.FileName.EndsWith("reg.exe", StringComparison.OrdinalIgnoreCase) && c.Arguments.StartsWith("unload")
+        && c.Arguments.Contains(@"HKLM\" + hive, StringComparison.OrdinalIgnoreCase);
+
+    [Fact]
+    public async Task StaleWow64Leftovers_HivesAreUnloadedAndTheInstallWimIsUnmounted_BeforeTheWorkFolderIsDeleted()
+    {
+        var kit = FakeKit(WinPeArchitecture.X64);
+        var options = Options();
+        var (wow64Mount, _) = LeaveWow64Leftovers(options);
+        var runner = new ScriptedRunner(c =>
+        {
+            if (c.Arguments.StartsWith("/Unmount-Image") && c.Arguments.Contains("wow64-src"))
+            {
+                Directory.Delete(wow64Mount, recursive: true);
+                return (0, []);
+            }
+
+            return FakeCopype(c, options.WorkDirectory);
+        });
+        var service = new WinPeBuildService(runner, new AdkLocator([kit.KitsRoot]), WorkRoot);
+
+        await service.BuildAsync(options, NoProgress, _ => { }, CancellationToken.None);
+
+        var copype = runner.Commands.FindIndex(c => c.Arguments.Contains("copype.cmd"));
+        var unloadDst = runner.Commands.FindIndex(c => IsRegUnload(c, "WPB_WOW_DST"));
+        var unloadSrc = runner.Commands.FindIndex(c => IsRegUnload(c, "WPB_WOW_SRC"));
+        var unmount = runner.Commands.FindIndex(c => c.Arguments.StartsWith("/Unmount-Image") && c.Arguments.Contains("wow64-src") && c.Arguments.Contains("/Discard"));
+        Assert.True(unloadDst >= 0 && unloadSrc >= 0, "os hives do WOW64 não foram descarregados");
+        Assert.True(unmount >= 0, "o install.wim montado em wow64-src não foi desmontado");
+        Assert.True(unloadDst < unmount && unloadSrc < unmount && unmount < copype, "a limpeza precisa vir antes de apagar e recriar a pasta");
+    }
+
+    [Fact]
+    public async Task StaleWow64MountThatCannotBeReleased_FailsWithFriendlyMessageAndDeletesNothing()
+    {
+        var kit = FakeKit(WinPeArchitecture.X64);
+        var options = Options();
+        var (wow64Mount, _) = LeaveWow64Leftovers(options);
+        var software = Path.Combine(wow64Mount, "Windows", "System32", "config", "SOFTWARE");
+        var runner = new ScriptedRunner(c => c.Arguments.StartsWith("/Unmount-Image") ? (unchecked((int)0xc1420117), ["Erro: 0xc1420117"]) : FakeCopype(c, options.WorkDirectory));
+        var service = new WinPeBuildService(runner, new AdkLocator([kit.KitsRoot]), WorkRoot);
+
+        var ex = await Assert.ThrowsAsync<BuildException>(() => service.BuildAsync(options, NoProgress, _ => { }, CancellationToken.None));
+
+        Assert.Contains("wow64-src", ex.Message);
+        Assert.True(File.Exists(software));
+    }
+
+    [Fact]
+    public async Task WithoutWow64Leftovers_NoRegistryCommandIsRun()
+    {
+        var kit = FakeKit(WinPeArchitecture.X64);
+        var options = Options();
+        Touch(Path.Combine(options.WorkDirectory, "media", "velho.txt"));
+        var runner = new ScriptedRunner(c => FakeCopype(c, options.WorkDirectory));
+        var service = new WinPeBuildService(runner, new AdkLocator([kit.KitsRoot]), WorkRoot);
+
+        await service.BuildAsync(options, NoProgress, _ => { }, CancellationToken.None);
+
+        Assert.DoesNotContain(runner.Commands, c => c.FileName.EndsWith("reg.exe", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(runner.Commands, c => c.Arguments.Contains("wow64-src"));
+    }
+
     [Fact]
     public async Task StaleMountThatCannotBeReleased_FailsWithFriendlyMessageAndDeletesNothing()
     {
