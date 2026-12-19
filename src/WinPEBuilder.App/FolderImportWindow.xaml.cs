@@ -51,17 +51,15 @@ public partial class FolderImportWindow : Window
     private readonly IReadOnlyList<string> _existingIds;
     private string _root = string.Empty;
     private int _scanVersion;
-    private readonly WinPeArchitecture _architecture;
-    private readonly bool _wow64;
+    private readonly WinPeTarget _target;
 
     /// <summary>Programas a adicionar (preenchido com OK).</summary>
     public IReadOnlyList<ProgramEntry> Results { get; private set; } = [];
 
-    public FolderImportWindow(IEnumerable<string> existingIds, string? initialFolder = null, WinPeArchitecture architecture = WinPeArchitecture.X64, bool wow64 = false)
+    public FolderImportWindow(IEnumerable<string> existingIds, string? initialFolder = null, WinPeTarget target = default)
     {
         InitializeComponent();
-        _architecture = architecture;
-        _wow64 = wow64;
+        _target = target;
         _existingIds = [.. existingIds];
         Grid.ItemsSource = _rows;
         InfoText.Text = "Escolha uma pasta (ex.: a pasta de um programa portátil ou de um pacote de ferramentas).";
@@ -132,10 +130,10 @@ public partial class FolderImportWindow : Window
         foreach (var file in scan.Files)
         {
             // programa que não executa neste WinPE (ex.: 32 bits no WinPE de 64 bits) vem desmarcado
-            var compatible = ProgramCompatibility.Check(file, _architecture, _wow64) is null;
+            var compatible = ProgramCompatibility.Check(file, _target) is null;
             skipped += compatible ? 0 : 1;
             _rows.Add(new ExeRow(file, Path.GetRelativePath(root, file), ProgramScanner.SuggestName(file),
-                ProgramCompatibility.Label(file, _architecture, _wow64), include: compatible));
+                ProgramCompatibility.Label(file, _target), include: compatible));
         }
 
         var mb = bytes / (1024.0 * 1024);
@@ -144,7 +142,7 @@ public partial class FolderImportWindow : Window
             : $"{scan.Files.Count} programa(s) encontrado(s). A pasta inteira ({mb:0.#} MB) é copiada uma única vez."
               + (scan.Truncated ? " ⚠ Havia mais programas; só os primeiros foram listados." : string.Empty)
               + (mb > 500 ? " ⚠ Grande: a ISO vai crescer bastante." : string.Empty)
-              + (skipped > 0 ? $" ⚠ {skipped} programa(s) vieram DESMARCADOS: não executam num WinPE de {_architecture.ToDisplayName()}." : string.Empty);
+              + (skipped > 0 ? $" ⚠ {skipped} programa(s) vieram DESMARCADOS: não executam num WinPE de {_target.Architecture.ToDisplayName()}." : string.Empty);
     }
 
     private void ShowFolder_Changed(object sender, RoutedEventArgs e)

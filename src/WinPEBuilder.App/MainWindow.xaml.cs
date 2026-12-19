@@ -54,6 +54,9 @@ public partial class MainWindow : Window
 
     private bool Wow64Enabled => Wow64Check.IsChecked == true && SelectedArchitecture == WinPeArchitecture.X64;
 
+    /// <summary>O que o WinPE escolhido executa (arquitetura + WOW64); repassado às janelas de programas.</summary>
+    private WinPeTarget Target => new(SelectedArchitecture, Wow64Enabled);
+
     private WinPeSourceKind SelectedSource => SourceIsoRadio.IsChecked == true ? WinPeSourceKind.BootWimFromIso : WinPeSourceKind.Adk;
 
     /// <summary>Launcher compilado junto com o app (pasta launcher ao lado do .exe).</summary>
@@ -350,7 +353,7 @@ public partial class MainWindow : Window
     private void RefreshPrograms(int selectIndex = -1)
     {
         ProgramsList.ItemsSource = _programs
-            .Select(p => new ProgramRow(p.Name, p.Category, DescribeWhere(p), ProgramCompatibility.Label(p, SelectedArchitecture, Wow64Enabled),
+            .Select(p => new ProgramRow(p.Name, p.Category, DescribeWhere(p), ProgramCompatibility.Label(p, Target),
                 File.Exists(p.SourceExe) ? p.SourceExe : "✖ não encontrado: " + p.SourceExe))
             .ToList();
         if (selectIndex >= 0 && selectIndex < _programs.Count)
@@ -386,7 +389,7 @@ public partial class MainWindow : Window
             ProgramsHint.Foreground = System.Windows.Media.Brushes.DarkGreen;
         }
 
-        var incompatible = ProgramCompatibility.Warnings(_programs, SelectedArchitecture);
+        var incompatible = ProgramCompatibility.Warnings(_programs, Target);
         if (incompatible.Count > 0)
         {
             ProgramsHint.Text += $"\n⚠ {incompatible.Count} programa(s) NÃO executam num WinPE de {SelectedArchitecture.ToDisplayName()} "
@@ -436,7 +439,7 @@ public partial class MainWindow : Window
 
     private void ProgramAddButton_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new ProgramWindow(null, _programs.Select(p => p.Category), _programs.Select(p => p.Id), architecture: SelectedArchitecture, wow64: Wow64Enabled) { Owner = this };
+        var dialog = new ProgramWindow(null, _programs.Select(p => p.Category), _programs.Select(p => p.Id), target: Target) { Owner = this };
         if (dialog.ShowDialog() == true && dialog.Result is not null)
         {
             _programs.Add(dialog.Result);
@@ -446,7 +449,7 @@ public partial class MainWindow : Window
 
     private void DesignerButton_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new DesignerWindow(_programs, _layout, _menuOrder, _wallpaper, SelectedArchitecture, Wow64Enabled) { Owner = this };
+        var dialog = new DesignerWindow(_programs, _layout, _menuOrder, _wallpaper, Target) { Owner = this };
         dialog.ShowDialog();
         if (!dialog.Saved)
         {
@@ -462,7 +465,7 @@ public partial class MainWindow : Window
 
     private void ProgramAddFolderButton_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new FolderImportWindow(_programs.Select(p => p.Id), architecture: SelectedArchitecture, wow64: Wow64Enabled) { Owner = this };
+        var dialog = new FolderImportWindow(_programs.Select(p => p.Id), target: Target) { Owner = this };
         if (dialog.ShowDialog() == true && dialog.Results.Count > 0)
         {
             _programs.AddRange(dialog.Results);
@@ -488,7 +491,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var dialog = new ProgramWindow(_programs[index], _programs.Select(p => p.Category), _programs.Select(p => p.Id), architecture: SelectedArchitecture, wow64: Wow64Enabled) { Owner = this };
+        var dialog = new ProgramWindow(_programs[index], _programs.Select(p => p.Category), _programs.Select(p => p.Id), target: Target) { Owner = this };
         if (dialog.ShowDialog() == true && dialog.Result is not null)
         {
             _programs[index] = dialog.Result;

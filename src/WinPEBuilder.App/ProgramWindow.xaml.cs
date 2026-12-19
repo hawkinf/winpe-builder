@@ -14,18 +14,16 @@ public partial class ProgramWindow : Window
     private readonly IReadOnlyList<string> _otherIds;
     private bool _nameEditedByUser;
     private int _sizeVersion;
-    private readonly WinPeArchitecture _architecture;
-    private readonly bool _wow64;
+    private readonly WinPeTarget _target;
 
     /// <summary>Preenchido quando o usuário confirma com OK.</summary>
     public ProgramEntry? Result { get; private set; }
 
     public ProgramWindow(ProgramEntry? existing, IEnumerable<string> categories, IEnumerable<string> allIds, string? initialExe = null,
-        WinPeArchitecture architecture = WinPeArchitecture.X64, bool wow64 = false)
+        WinPeTarget target = default)
     {
         InitializeComponent();
-        _architecture = architecture;
-        _wow64 = wow64;
+        _target = target;
         _existing = existing;
         _otherIds = [.. allIds.Where(id => !string.Equals(id, existing?.Id, StringComparison.OrdinalIgnoreCase))];
 
@@ -155,7 +153,7 @@ public partial class ProgramWindow : Window
             return string.Empty;
         }
 
-        var message = ProgramCompatibility.Check(path, _architecture, _wow64);
+        var message = ProgramCompatibility.Check(path, _target);
         return message is null ? string.Empty : "\n⚠ Este programa " + message;
     }
 
@@ -213,7 +211,7 @@ public partial class ProgramWindow : Window
         }
 
         var entry = result.Entries[0];
-        if (ProgramCompatibility.Check(entry, _architecture, _wow64) is { } incompatible &&
+        if (ProgramCompatibility.Check(entry, _target) is { } incompatible &&
             MessageBox.Show(this, "Este programa " + incompatible + "\n\nAdicionar mesmo assim?", "Programa incompatível",
                 MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
         {

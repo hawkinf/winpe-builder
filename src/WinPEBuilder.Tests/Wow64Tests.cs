@@ -302,10 +302,45 @@ public sealed class Wow64Tests : IDisposable
         File.WriteAllBytes(exe, bytes);
 
         Assert.NotNull(ProgramCompatibility.Check(exe, WinPeArchitecture.X64));
-        Assert.Null(ProgramCompatibility.Check(exe, WinPeArchitecture.X64, wow64: true));
+        Assert.Null(ProgramCompatibility.Check(exe, new WinPeTarget(WinPeArchitecture.X64, Wow64: true)));
         Assert.Equal("32 bits ⚠", ProgramCompatibility.Label(exe, WinPeArchitecture.X64));
-        Assert.Equal("32 bits", ProgramCompatibility.Label(exe, WinPeArchitecture.X64, wow64: true));
-        Assert.Null(ProgramCompatibility.Check(exe, WinPeArchitecture.X86, wow64: true)); // 32 bits no x86 sempre roda
+        Assert.Equal("32 bits", ProgramCompatibility.Label(exe, new WinPeTarget(WinPeArchitecture.X64, Wow64: true)));
+        Assert.Null(ProgramCompatibility.Check(exe, new WinPeTarget(WinPeArchitecture.X86, Wow64: true))); // 32 bits no x86 sempre roda
+    }
+
+    [Fact]
+    public void Target_Wow64OnlyCountsOnX64_AndTheDefaultIsX64WithoutWow64()
+    {
+        Assert.True(new WinPeTarget(WinPeArchitecture.X64, Wow64: true).HasWow64);
+        Assert.False(new WinPeTarget(WinPeArchitecture.X86, Wow64: true).HasWow64);
+        Assert.Equal(new WinPeTarget(WinPeArchitecture.X64), default);
+        WinPeTarget fromArchitecture = WinPeArchitecture.X86;
+        Assert.Equal(new WinPeTarget(WinPeArchitecture.X86, Wow64: false), fromArchitecture);
+    }
+
+    [Fact]
+    public void Warnings_WithWow64Target_DoNotFlag32BitPrograms_ButStillFlagArm64()
+    {
+        var x86 = Path.Combine(_temp, "x86.exe");
+        var arm = Path.Combine(_temp, "arm.exe");
+        foreach (var (path, machine) in new[] { (x86, (ushort)0x014C), (arm, (ushort)0xAA64) })
+        {
+            var bytes = new byte[256];
+            bytes[0] = (byte)'M';
+            bytes[1] = (byte)'Z';
+            BitConverter.GetBytes(0x80).CopyTo(bytes, 0x3C);
+            bytes[0x80] = (byte)'P';
+            bytes[0x81] = (byte)'E';
+            BitConverter.GetBytes(machine).CopyTo(bytes, 0x84);
+            Directory.CreateDirectory(_temp);
+            File.WriteAllBytes(path, bytes);
+        }
+
+        List<ProgramEntry> programs = [new() { Name = "Velho", SourceExe = x86 }, new() { Name = "Braço", SourceExe = arm }];
+
+        Assert.Equal(2, ProgramCompatibility.Warnings(programs, WinPeArchitecture.X64).Count);
+        var withWow64 = ProgramCompatibility.Warnings(programs, new WinPeTarget(WinPeArchitecture.X64, Wow64: true));
+        Assert.StartsWith("Braço:", Assert.Single(withWow64));
     }
 
     [Fact]

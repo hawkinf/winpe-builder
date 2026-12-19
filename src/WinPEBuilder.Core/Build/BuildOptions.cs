@@ -114,7 +114,10 @@ public sealed record BuildOptions
     /// <summary>
     /// Programas que NÃO vão executar neste WinPE (ex.: 32 bits num WinPE de 64 bits). Só avisos — não impedem a geração.
     /// </summary>
-    public IReadOnlyList<string> CompatibilityWarnings => ProgramCompatibility.Warnings(Programs, Architecture, Wow64Enabled);
+    public IReadOnlyList<string> CompatibilityWarnings => ProgramCompatibility.Warnings(Programs, Target);
+
+    /// <summary>O que este WinPE executa (arquitetura + WOW64).</summary>
+    public WinPeTarget Target => new(Architecture, Wow64Enabled);
 
     /// <summary>Valida as opções; devolve mensagens amigáveis (lista vazia = ok).</summary>
     public IReadOnlyList<string> Validate()
