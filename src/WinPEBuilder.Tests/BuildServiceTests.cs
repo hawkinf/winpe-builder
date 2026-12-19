@@ -77,6 +77,21 @@ public sealed class BuildServiceTests : IDisposable
         OptionalComponents = components ?? [],
     };
 
+    /// <summary>
+    /// Testes que RODAM a atualização precisam de uma pasta de trabalho real (dentro de <see cref="WorkRoot"/>, no TEMP) que caiba no
+    /// limite do <see cref="CumulativeUpdateFeature"/>. Se o TEMP desta máquina for longo demais, falha aqui com a explicação, em vez
+    /// de um erro de validação confuso no meio do teste.
+    /// </summary>
+    private static BuildOptions WithRoomForTheUpdate(BuildOptions options)
+    {
+        var length = Path.GetFullPath(options.WorkDirectory).Length;
+        Assert.True(
+            length <= CumulativeUpdateFeature.MaxWorkDirectoryLength,
+            $"O TEMP desta máquina ({Path.GetTempPath()}) deixa a pasta de trabalho do teste com {length} caracteres; a atualização aceita até "
+            + $"{CumulativeUpdateFeature.MaxWorkDirectoryLength}. Rode os testes com um TEMP mais curto (ex.: set TEMP=C:\\t).");
+        return options;
+    }
+
     /// <summary>Simula o copype criando o mesmo layout que ele cria.</summary>
     private (int, string[]) FakeCopype(CommandSpec c, string workDir)
     {
@@ -167,7 +182,7 @@ public sealed class BuildServiceTests : IDisposable
         var kit = FakeKit(WinPeArchitecture.X64, "WinPE-WMI", "WinPE-NetFx");
         var msu = Path.Combine(_temp, "windows11.0-kb5043080-x64_abc.msu");
         Touch(msu);
-        var options = Options(components: ["WinPE-NetFx"]) with { UpdatePackagePath = msu };
+        var options = WithRoomForTheUpdate(Options(components: ["WinPE-NetFx"]) with { UpdatePackagePath = msu });
         var bootWim = Path.Combine(options.WorkDirectory, "media", "sources", "boot.wim");
         var runner = new ScriptedRunner(c =>
         {
@@ -199,6 +214,18 @@ public sealed class BuildServiceTests : IDisposable
     }
 
     [Fact]
+    public void Update_TheAppsDefaultWorkDirectory_FitsTheLimit_ForBothArchitectures()
+    {
+        var paths = AppPaths.Default();
+
+        foreach (var arch in new[] { WinPeArchitecture.X64, WinPeArchitecture.X86 })
+        {
+            var work = paths.WorkDirectory(arch);
+            Assert.True(work.Length <= CumulativeUpdateFeature.MaxWorkDirectoryLength, $"{work} tem {work.Length} caracteres");
+        }
+    }
+
+    [Fact]
     public void Update_Validation_NeedsAnExistingMsuOrCab_OfTheSameArchitecture()
     {
         var good = Path.Combine(_temp, "windows11.0-kb5043080-x64_abc.msu");
@@ -210,13 +237,20 @@ public sealed class BuildServiceTests : IDisposable
             Touch(f);
         }
 
-        Assert.Empty((Options() with { UpdatePackagePath = good }).Validate());
-        Assert.Empty((Options() with { UpdatePackagePath = cab }).Validate());
-        Assert.Contains((Options() with { UpdatePackagePath = txt }).Validate(), e => e.Contains("atualização cumulativa"));
-        Assert.Contains((Options() with { UpdatePackagePath = Path.Combine(_temp, "sumiu.msu") }).Validate(), e => e.Contains("atualização cumulativa"));
-        Assert.Contains((Options() with { UpdatePackagePath = x86 }).Validate(), e => e.Contains("outra arquitetura"));
-        Assert.Contains((Options(WinPeArchitecture.X86) with { UpdatePackagePath = good }).Validate(), e => e.Contains("outra arquitetura"));
-        Assert.Empty((Options(WinPeArchitecture.X86) with { UpdatePackagePath = x86 }).Validate());
+        // Só valida (nada roda): pasta de trabalho curta e fixa, para o resultado não depender do tamanho do TEMP desta máquina.
+        BuildOptions Short(WinPeArchitecture arch = WinPeArchitecture.X64) => Options(arch) with { WorkDirectory = @"C:\wpb\work\" + arch.ToAdkName() };
+
+        Assert.Empty((Short() with { UpdatePackagePath = good }).Validate());
+        Assert.Empty((Short() with { UpdatePackagePath = cab }).Validate());
+        Assert.Contains((Short() with { UpdatePackagePath = txt }).Validate(), e => e.Contains("atualização cumulativa"));
+        Assert.Contains((Short() with { UpdatePackagePath = Path.Combine(_temp, "sumiu.msu") }).Validate(), e => e.Contains("atualização cumulativa"));
+        Assert.Contains((Short() with { UpdatePackagePath = x86 }).Validate(), e => e.Contains("outra arquitetura"));
+        Assert.Contains((Short(WinPeArchitecture.X86) with { UpdatePackagePath = good }).Validate(), e => e.Contains("outra arquitetura"));
+        Assert.Empty((Short(WinPeArchitecture.X86) with { UpdatePackagePath = x86 }).Validate());
+
+        var limit = @"C:\" + new string('p', CumulativeUpdateFeature.MaxWorkDirectoryLength - 3);
+        Assert.Empty((Short() with { UpdatePackagePath = good, WorkDirectory = limit }).Validate());                                    // 80: aceita
+        Assert.Contains((Short() with { UpdatePackagePath = good, WorkDirectory = limit + "p" }).Validate(), e => e.Contains("81 caracteres")); // 81: recusa
         Assert.False(CumulativeUpdateFeature.ArchitectureMismatch("kb123.msu", WinPeArchitecture.X64)); // sem arquitetura no nome: não recusa
         Assert.True(CumulativeUpdateFeature.ArchitectureMismatch("windows11.0-kb5043080-arm64_x.msu", WinPeArchitecture.X64));
         Assert.False(Options().UpdateEnabled);
@@ -550,7 +584,7 @@ public sealed class BuildServiceTests : IDisposable
         Touch(msu);
         var files = Path.Combine(_temp, "arquivos");
         Touch(Path.Combine(files, "a.txt"));
-        var options = Options(components: ["WinPE-WMI"]) with { UpdatePackagePath = msu, FilesMode = FilesMode.OnIso, FilesFolder = files };
+        var options = WithRoomForTheUpdate(Options(components: ["WinPE-WMI"]) with { UpdatePackagePath = msu, FilesMode = FilesMode.OnIso, FilesFolder = files });
         var bootWim = Path.Combine(options.WorkDirectory, "media", "sources", "boot.wim");
         var runner = new ScriptedRunner(c =>
         {
@@ -594,7 +628,7 @@ public sealed class BuildServiceTests : IDisposable
         Touch(iso);
         var isoRoot = Path.Combine(_temp, "isoroot");
         Touch(Path.Combine(isoRoot, "sources", "install.wim"));
-        var options = Options() with { UpdatePackagePath = msu, Wow64IsoPath = iso };
+        var options = WithRoomForTheUpdate(Options() with { UpdatePackagePath = msu, Wow64IsoPath = iso });
         var runner = new ScriptedRunner(c =>
         {
             if (c.FileName.EndsWith("powershell.exe", StringComparison.OrdinalIgnoreCase) && c.Arguments.Contains("Mount-DiskImage"))
