@@ -55,6 +55,8 @@ public sealed class ConfigFileTests : IDisposable
             DesktopLayout = new Dictionary<string, DesktopSlot> { ["f:FERR"] = new(3, 4) },
             StartMenuOrder = ["c:FERRAMENTAS", "p:prog"],
             Wallpaper = new WallpaperSettings { ImagePath = @"D:\fotos\a.png", Mode = WallpaperMode.Tile, Color = "#ABCDEF" },
+            Wow64IsoPath = @"D:\isos\win11.iso",
+            UpdatePackagePath = @"D:\updates\windows11.0-kb5043080-x64.msu",
         };
     }
 
@@ -83,6 +85,8 @@ public sealed class ConfigFileTests : IDisposable
         Assert.Equal(original.DesktopLayout, back.DesktopLayout);
         Assert.Equal(original.StartMenuOrder, back.StartMenuOrder);
         Assert.Equal(original.Wallpaper, back.Wallpaper);
+        Assert.Equal(original.Wow64IsoPath, back.Wow64IsoPath);
+        Assert.Equal(original.UpdatePackagePath, back.UpdatePackagePath);
     }
 
     [Fact]

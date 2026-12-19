@@ -122,6 +122,8 @@ public partial class MainWindow : Window
         _wallpaper = s.Wallpaper ?? new WallpaperSettings();
         Wow64Check.IsChecked = !string.IsNullOrWhiteSpace(s.Wow64IsoPath);
         Wow64IsoBox.Text = s.Wow64IsoPath;
+        UpdateCheck.IsChecked = !string.IsNullOrWhiteSpace(s.UpdatePackagePath);
+        UpdatePathBox.Text = s.UpdatePackagePath;
         RefreshPrograms();
         _lastOutputDefault = DefaultOutputPath(s.Architecture);
         OutputBox.Text = string.IsNullOrWhiteSpace(s.OutputIsoPath) ? _lastOutputDefault : s.OutputIsoPath;
@@ -143,6 +145,7 @@ public partial class MainWindow : Window
         StartMenuOrder = [.. _menuOrder],
         Wallpaper = _wallpaper,
         Wow64IsoPath = Wow64Enabled ? Wow64IsoBox.Text.Trim() : string.Empty,
+        UpdatePackagePath = UpdateCheck.IsChecked == true ? UpdatePathBox.Text.Trim() : string.Empty,
     };
 
     /// <summary>Monta as opções de geração a partir da tela; null (com mensagem) se algo estiver inválido.</summary>
@@ -151,6 +154,12 @@ public partial class MainWindow : Window
         if (Wow64Enabled && string.IsNullOrWhiteSpace(Wow64IsoBox.Text))
         {
             ShowError("Marcado \"Permitir programas de 32 bits (WOW64)\": selecione a ISO do Windows 64 bits (mesma versão do WinPE) ou desmarque a opção.");
+            return null;
+        }
+
+        if (UpdateCheck.IsChecked == true && string.IsNullOrWhiteSpace(UpdatePathBox.Text))
+        {
+            ShowError("Marcado \"Aplicar uma atualização cumulativa\": selecione o arquivo .msu ou desmarque a opção.");
             return null;
         }
 
@@ -293,6 +302,7 @@ public partial class MainWindow : Window
         }
 
         Wow64Panel.IsEnabled = Wow64Enabled;
+        UpdatePanel.IsEnabled = UpdateCheck.IsChecked == true;
         if (useIso)
         {
             SourceHint.Text = "Usa o boot.wim da ISO (WinPE básico, sem pacotes opcionais nem launcher). Ainda precisa do Deployment Tools para gerar a ISO. "
@@ -504,6 +514,15 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog(this) == true)
         {
             Wow64IsoBox.Text = dialog.FileName;
+        }
+    }
+
+    private void UpdateBrowseButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog { Filter = "Atualização do Windows (*.msu;*.cab)|*.msu;*.cab", Title = "Atualização cumulativa do Windows (Microsoft Update Catalog)" };
+        if (dialog.ShowDialog(this) == true)
+        {
+            UpdatePathBox.Text = dialog.FileName;
         }
     }
 

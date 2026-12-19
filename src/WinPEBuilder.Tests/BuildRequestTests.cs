@@ -152,7 +152,7 @@ public sealed class BuildRequestTests : IDisposable
         string[] known =
         [
             "Architecture", "Components", "DesktopLayout", "FilesFolder", "FilesMode", "FormatVersion", "InputLocale",
-            "OutputIsoPath", "Programs", "Source", "SourceIsoPath", "StartMenuOrder", "VolumeLabel", "Wallpaper", "Wow64IsoPath",
+            "OutputIsoPath", "Programs", "Source", "SourceIsoPath", "StartMenuOrder", "UpdatePackagePath", "VolumeLabel", "Wallpaper", "Wow64IsoPath",
         ];
 
         var actual = typeof(UserSettings).GetProperties().Select(p => p.Name).Where(n => n != "EqualityContract").Order().ToArray();

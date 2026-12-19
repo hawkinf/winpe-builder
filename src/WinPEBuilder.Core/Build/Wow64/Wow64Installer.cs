@@ -19,6 +19,19 @@ internal sealed class Wow64Installer(IProcessRunner runner, AdkInstall kit, Func
     /// <summary>"10.0.26100" a partir da saída do DISM /Get-WimInfo; null se não achar.</summary>
     internal static string? ParseWimVersion(IEnumerable<string> dismLines) => DismInfo.Version(dismLines);
 
+    /// <summary>Revisão (UBR, ex.: 1742) do Windows montado, lida da versão do kernel; null se não houver kernel.</summary>
+    internal static int? MountedRevision(string mount)
+    {
+        var kernel = Path.Combine(mount, "Windows", "System32", "ntoskrnl.exe");
+        if (!File.Exists(kernel))
+        {
+            return null;
+        }
+
+        var revision = System.Diagnostics.FileVersionInfo.GetVersionInfo(kernel).FilePrivatePart;
+        return revision > 0 ? revision : null;
+    }
+
     /// <summary>Idioma padrão ("pt-BR"); null se não achar.</summary>
     internal static string? ParseDefaultLanguage(IEnumerable<string> dismLines) => DismInfo.DefaultLanguageOf(dismLines);
 
@@ -61,7 +74,7 @@ internal sealed class Wow64Installer(IProcessRunner runner, AdkInstall kit, Func
                     : "A ISO não tem sources\\install.wim: não é uma ISO de instalação do Windows 64 bits.");
             }
 
-            var language = await EnsureSameBuildAsync(installWim, layout.BootWim, log, ct).ConfigureAwait(false);
+            var language = await EnsureSameBuildAsync(installWim, layout.BootWim, layout.Mount, log, ct).ConfigureAwait(false);
 
             log("WOW64: montando o install.wim (somente leitura)…");
             await source.MountAsync(installWim, ct, readOnly: true, index: 1).ConfigureAwait(false);
@@ -119,10 +132,16 @@ internal sealed class Wow64Installer(IProcessRunner runner, AdkInstall kit, Func
     }
 
     /// <summary>Confere a versão e devolve o idioma padrão do Windows da ISO (null se desconhecido).</summary>
-    private async Task<string?> EnsureSameBuildAsync(string installWim, string bootWim, Action<string> log, CancellationToken ct)
+    private async Task<string?> EnsureSameBuildAsync(string installWim, string bootWim, string mount, Action<string> log, CancellationToken ct)
     {
         var (source, language, sourceRevision) = await ReadWimInfoAsync(installWim, log, ct).ConfigureAwait(false);
         var (target, _, targetRevision) = await ReadWimInfoAsync(bootWim, log, ct).ConfigureAwait(false);
+        // O boot.wim (arquivo) só muda ao salvar: com a atualização cumulativa já aplicada na imagem montada, vale a revisão do kernel dela.
+        if (MountedRevision(mount) is { } mounted)
+        {
+            targetRevision = mounted;
+        }
+
         log($"WOW64: versão do Windows da ISO = {source ?? "?"}; versão do WinPE = {target ?? "?"}.");
         if (BuildNumber(source) is { } a && BuildNumber(target) is { } b && a != b)
         {
@@ -134,8 +153,9 @@ internal sealed class Wow64Installer(IProcessRunner runner, AdkInstall kit, Func
         if (sourceRevision is { } sr && targetRevision is { } tr && sr != tr)
         {
             log($"Aviso: o WinPE é a revisão {target}.{tr} e a ISO é {source}.{sr}. Com revisões diferentes só programas de CONSOLE de 32 bits "
-                + "funcionam; os GRÁFICOS falham ao abrir (testado em 2026-12-18: 0xC0000005). Para programas gráficos de 32 bits, gere com a "
-                + "origem \"boot.wim de uma ISO\" usando esta MESMA ISO (sem launcher: os programas ficam em Z:\\Programas).");
+                + "funcionam; os GRÁFICOS falham ao abrir (testado em 2026-12-18: 0xC0000005). Para programas gráficos de 32 bits, marque "
+                + $"\"Atualização cumulativa\" com a atualização da revisão {sr} (Microsoft Update Catalog), ou gere com a origem "
+                + "\"boot.wim de uma ISO\" usando esta MESMA ISO (sem launcher).");
         }
 
         return language;

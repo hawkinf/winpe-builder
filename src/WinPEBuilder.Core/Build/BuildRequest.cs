@@ -49,6 +49,7 @@ public static class BuildRequest
                 Wow64IsoPath = settings.Architecture == WinPeArchitecture.X64 && !string.IsNullOrWhiteSpace(settings.Wow64IsoPath)
                     ? Path.GetFullPath(settings.Wow64IsoPath)
                     : null,
+                UpdatePackagePath = string.IsNullOrWhiteSpace(settings.UpdatePackagePath) ? null : Path.GetFullPath(settings.UpdatePackagePath),
             };
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)

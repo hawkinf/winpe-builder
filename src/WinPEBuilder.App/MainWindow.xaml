@@ -92,7 +92,19 @@
                             <Button x:Name="Wow64BrowseButton" Grid.Column="1" Content="Procurar…" Margin="8,0,0,0" Click="Wow64BrowseButton_Click"/>
                         </Grid>
                         <TextBlock x:Name="Wow64Hint" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="Gray"
-                                   Text="EXPERIMENTAL: copiado de uma ISO do Windows 64 bits (a versão é conferida). Com o WinPE do ADK só rodam programas de CONSOLE de 32 bits (o ADK é de outra revisão). Para programas GRÁFICOS de 32 bits, escolha acima a origem &quot;boot.wim de uma ISO&quot; com esta MESMA ISO (aí não há launcher: os programas ficam em Z:\Programas). Aumenta a imagem em ~80 MB."/>
+                                   Text="EXPERIMENTAL: copiado de uma ISO do Windows 64 bits (a versão é conferida). O WinPE do ADK é a revisão .1: sozinho, só roda programas de CONSOLE de 32 bits. Para programas GRÁFICOS de 32 bits COM o launcher, marque abaixo a atualização cumulativa da MESMA revisão desta ISO. Aumenta a imagem em ~80 MB."/>
+                        <CheckBox x:Name="UpdateCheck" Margin="0,10,0,0" Content="Aplicar uma atualização cumulativa do Windows ao WinPE (.msu)" Click="Option_Changed"
+                                  ToolTip="Jeito oficial de atualizar o WinPE: o arquivo .msu do Microsoft Update Catalog (mesma versão e arquitetura do WinPE)."/>
+                        <Grid x:Name="UpdatePanel" Margin="0,4,0,0" IsEnabled="False">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="UpdatePathBox" VerticalContentAlignment="Center" ToolTip="Ex.: windows11.0-kb5043080-x64_….msu (Windows 11 24H2, revisão 26100.1742)"/>
+                            <Button x:Name="UpdateBrowseButton" Grid.Column="1" Content="Procurar…" Margin="8,0,0,0" Click="UpdateBrowseButton_Click"/>
+                        </Grid>
+                        <TextBlock x:Name="UpdateHint" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="Gray"
+                                   Text="Baixe no Microsoft Update Catalog (catalog.update.microsoft.com) a &quot;Cumulative Update for Windows 11 Version 24H2 for x64&quot; da revisão que você quer — para o WOW64, a mesma da ISO (ex.: KB5043080 = 26100.1742). A geração fica de 10 a 40 minutos mais longa e precisa de alguns GB livres na pasta de trabalho."/>
                     </StackPanel>
                 </GroupBox>
 

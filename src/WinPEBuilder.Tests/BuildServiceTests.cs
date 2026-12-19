@@ -25,7 +25,8 @@ internal sealed class ScriptedRunner(Func<CommandSpec, (int Exit, string[] Lines
 
 public sealed class BuildServiceTests : IDisposable
 {
-    private readonly string _temp = Path.Combine(Path.GetTempPath(), "wpb-build-" + Guid.NewGuid().ToString("N"));
+    // Curto de propósito: com a atualização cumulativa a pasta de trabalho é recusada acima de 80 caracteres.
+    private readonly string _temp = Path.Combine(Path.GetTempPath(), "wpb" + Guid.NewGuid().ToString("N")[..10]);
     private string WorkRoot => Path.Combine(_temp, "app");
 
     public void Dispose()
@@ -158,6 +159,84 @@ public sealed class BuildServiceTests : IDisposable
         Assert.EndsWith("oscdimg.exe", runner.Commands[^1].FileName);
         Assert.DoesNotContain(args, a => a.Contains("/Discard"));
         Assert.All(runner.Commands.Where(c => c.FileName == kit.DismExe), c => Assert.Equal(kit.WinPeRoot, c.Environment!["WinPERoot"]));
+    }
+
+    [Fact]
+    public async Task Update_IsAppliedAfterThePackages_CleanedUp_ThenTheBootWimIsCompacted()
+    {
+        var kit = FakeKit(WinPeArchitecture.X64, "WinPE-WMI", "WinPE-NetFx");
+        var msu = Path.Combine(_temp, "windows11.0-kb5043080-x64_abc.msu");
+        Touch(msu);
+        var options = Options(components: ["WinPE-NetFx"]) with { UpdatePackagePath = msu };
+        var bootWim = Path.Combine(options.WorkDirectory, "media", "sources", "boot.wim");
+        var runner = new ScriptedRunner(c =>
+        {
+            if (c.Arguments.StartsWith("/Export-Image"))
+            {
+                File.WriteAllBytes(bootWim + ".novo", [1, 2, 3]);
+            }
+
+            return FakeCopype(c, options.WorkDirectory);
+        });
+        var service = new WinPeBuildService(runner, new AdkLocator([kit.KitsRoot]), WorkRoot);
+        var log = new List<string>();
+
+        await service.BuildAsync(options, NoProgress, log.Add, CancellationToken.None);
+
+        var args = runner.Commands.Select(c => c.Arguments).ToList();
+        var update = args.FindIndex(a => a.Contains("/Add-Package") && a.Contains(".msu"));
+        var lastPackage = args.FindLastIndex(a => a.Contains("/Add-Package") && a.Contains(".cab"));
+        var cleanup = args.FindIndex(a => a.Contains("/Cleanup-Image /StartComponentCleanup /ResetBase"));
+        var keyboard = args.FindIndex(a => a.Contains("/Set-InputLocale"));
+        var commit = args.FindIndex(a => a.EndsWith("/Commit"));
+        var export = args.FindIndex(a => a.StartsWith("/Export-Image"));
+        Assert.True(lastPackage < update && update < cleanup && cleanup < keyboard && keyboard < commit && commit < export, string.Join(" | ", args));
+        Assert.Contains("/ScratchDir:", args[update]);
+        Assert.Contains("dism-scratch", args[update]);
+        Assert.Contains("/Bootable", args[export]);
+        Assert.Equal(3, new FileInfo(bootWim).Length); // o compactado substituiu o original
+        Assert.False(File.Exists(bootWim + ".novo"));
+    }
+
+    [Fact]
+    public void Update_Validation_NeedsAnExistingMsuOrCab_OfTheSameArchitecture()
+    {
+        var good = Path.Combine(_temp, "windows11.0-kb5043080-x64_abc.msu");
+        var cab = Path.Combine(_temp, "Windows11.0-KB5043080-x64.cab");
+        var x86 = Path.Combine(_temp, "windows10.0-kb5000000-x86_abc.msu");
+        var txt = Path.Combine(_temp, "leia.txt");
+        foreach (var f in new[] { good, cab, x86, txt })
+        {
+            Touch(f);
+        }
+
+        Assert.Empty((Options() with { UpdatePackagePath = good }).Validate());
+        Assert.Empty((Options() with { UpdatePackagePath = cab }).Validate());
+        Assert.Contains((Options() with { UpdatePackagePath = txt }).Validate(), e => e.Contains("atualização cumulativa"));
+        Assert.Contains((Options() with { UpdatePackagePath = Path.Combine(_temp, "sumiu.msu") }).Validate(), e => e.Contains("atualização cumulativa"));
+        Assert.Contains((Options() with { UpdatePackagePath = x86 }).Validate(), e => e.Contains("outra arquitetura"));
+        Assert.Contains((Options(WinPeArchitecture.X86) with { UpdatePackagePath = good }).Validate(), e => e.Contains("outra arquitetura"));
+        Assert.Empty((Options(WinPeArchitecture.X86) with { UpdatePackagePath = x86 }).Validate());
+        Assert.False(BuildOptions.UpdateArchitectureMismatch("kb123.msu", WinPeArchitecture.X64)); // sem arquitetura no nome: não recusa
+        Assert.True(BuildOptions.UpdateArchitectureMismatch("windows11.0-kb5043080-arm64_x.msu", WinPeArchitecture.X64));
+        Assert.False(Options().UpdateEnabled);
+
+        var deep = Options() with { UpdatePackagePath = good, WorkDirectory = @"C:\" + new string('p', 90) + @"\work\amd64" };
+        Assert.Contains(deep.Validate(), e => e.Contains("caminho longo demais"));
+        Assert.Empty((deep with { UpdatePackagePath = null }).Validate()); // sem atualização o caminho longo não importa
+    }
+
+    [Fact]
+    public async Task WithoutUpdate_NoUpdateCleanupOrExportStep()
+    {
+        var kit = FakeKit(WinPeArchitecture.X64);
+        var options = Options();
+        var runner = new ScriptedRunner(c => FakeCopype(c, options.WorkDirectory));
+        var service = new WinPeBuildService(runner, new AdkLocator([kit.KitsRoot]), WorkRoot);
+
+        await service.BuildAsync(options, NoProgress, _ => { }, CancellationToken.None);
+
+        Assert.DoesNotContain(runner.Commands, c => c.Arguments.Contains("/Cleanup-Image") || c.Arguments.StartsWith("/Export-Image") || c.Arguments.Contains(".msu"));
     }
 
     [Fact]

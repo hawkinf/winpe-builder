@@ -99,6 +99,15 @@ public sealed record BuildOptions
 
     public bool Wow64Enabled => !string.IsNullOrWhiteSpace(Wow64IsoPath);
 
+    /// <summary>
+    /// Atualização cumulativa do Windows (.msu ou .cab do Microsoft Update Catalog) aplicada ao WinPE depois dos pacotes opcionais —
+    /// o jeito oficial de atualizar o WinPE. Com ela o WinPE do ADK (revisão .1) passa a ter a revisão da atualização; a mesma
+    /// revisão da ISO do WOW64 faz os programas GRÁFICOS de 32 bits funcionarem. Vazio = sem atualização.
+    /// </summary>
+    public string? UpdatePackagePath { get; init; }
+
+    public bool UpdateEnabled => !string.IsNullOrWhiteSpace(UpdatePackagePath);
+
     /// <summary>Inicia direto, sem o "Pressione qualquer tecla para iniciar do CD" no UEFI.</summary>
     public bool BootWithoutPrompt { get; init; } = true;
 
@@ -106,6 +115,22 @@ public sealed record BuildOptions
     /// Programas que NÃO vão executar neste WinPE (ex.: 32 bits num WinPE de 64 bits). Só avisos — não impedem a geração.
     /// </summary>
     public IReadOnlyList<string> CompatibilityWarnings => ProgramCompatibility.Warnings(Programs, Architecture, Wow64Enabled);
+
+    /// <summary>
+    /// Com a pasta de trabalho a ~114 caracteres a atualização falhou (0x80073713, "Network Drivers" com ERROR_MOD_NOT_FOUND: caminhos
+    /// da WinSxS passam de 260); a 17 funcionou (testado em 2026-12-19). A padrão (%LOCALAPPDATA%\WinPEBuilder\work\amd64) tem ~50.
+    /// </summary>
+    internal const int MaxUpdateWorkDirectoryLength = 80;
+
+    /// <summary>O nome dos arquivos do Catalog diz a arquitetura ("windows11.0-kb5043080-x64_….msu"); nome sem ela não é recusado.</summary>
+    internal static bool UpdateArchitectureMismatch(string fileName, WinPeArchitecture architecture)
+    {
+        var name = fileName.ToLowerInvariant();
+        var x64 = name.Contains("-x64") || name.Contains("amd64");
+        var x86 = name.Contains("-x86");
+        var arm = name.Contains("arm64");
+        return arm || (architecture == WinPeArchitecture.X64 ? x86 && !x64 : x64);
+    }
 
     /// <summary>Valida as opções; devolve mensagens amigáveis (lista vazia = ok).</summary>
     public IReadOnlyList<string> Validate()
@@ -142,6 +167,22 @@ public sealed record BuildOptions
             {
                 errors.Add("Selecione a ISO do Windows 64 bits (mesma versão do WinPE) de onde o WOW64 será copiado.");
             }
+        }
+
+        if (UpdateEnabled && (!(UpdatePackagePath!.EndsWith(".msu", StringComparison.OrdinalIgnoreCase) || UpdatePackagePath.EndsWith(".cab", StringComparison.OrdinalIgnoreCase))
+            || !File.Exists(UpdatePackagePath)))
+        {
+            errors.Add("Selecione o arquivo da atualização cumulativa (.msu ou .cab baixado do Microsoft Update Catalog).");
+        }
+        else if (UpdateEnabled && UpdateArchitectureMismatch(Path.GetFileName(UpdatePackagePath!), Architecture))
+        {
+            errors.Add($"A atualização cumulativa escolhida é de outra arquitetura; baixe a versão {(Architecture == WinPeArchitecture.X64 ? "x64" : "x86")}.");
+        }
+
+        if (UpdateEnabled && !string.IsNullOrWhiteSpace(WorkDirectory) && Path.GetFullPath(WorkDirectory).Length > MaxUpdateWorkDirectoryLength)
+        {
+            errors.Add($"A pasta de trabalho tem um caminho longo demais para aplicar a atualização ({Path.GetFullPath(WorkDirectory).Length} caracteres; o máximo é "
+                + $"{MaxUpdateWorkDirectoryLength}): os arquivos da WinSxS passam do limite do Windows e o DISM falha com 0x80073713.");
         }
 
         errors.AddRange(ProgramEntry.Validate(Programs));
