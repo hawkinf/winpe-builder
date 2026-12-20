@@ -108,6 +108,14 @@ public sealed record BuildOptions
 
     public bool UpdateEnabled => !string.IsNullOrWhiteSpace(UpdatePackagePath);
 
+    /// <summary>Pasta com drivers (.inf, com subpastas) acrescentados ao WinPE. Vazio = só os que o WinPE já tem.</summary>
+    public string? DriversFolder { get; init; }
+
+    public bool DriversEnabled => !string.IsNullOrWhiteSpace(DriversFolder);
+
+    /// <summary>Idioma das telas do WinPE (ex.: "pt-BR"). Null mantém o original (inglês no ADK, o da ISO na origem ISO).</summary>
+    public string? DisplayLanguage { get; init; }
+
     /// <summary>Inicia direto, sem o "Pressione qualquer tecla para iniciar do CD" no UEFI.</summary>
     public bool BootWithoutPrompt { get; init; } = true;
 

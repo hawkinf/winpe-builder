@@ -151,13 +151,41 @@ public sealed class BuildRequestTests : IDisposable
         // ApplySettings da MainWindow e (3) ConfigFileTests.SaveThenRead_RestoresEverything, e só então acrescente o nome aqui.
         string[] known =
         [
-            "Architecture", "Components", "DesktopLayout", "FilesFolder", "FilesMode", "FormatVersion", "InputLocale",
+            "Architecture", "Components", "DesktopLayout", "DisplayLanguage", "DriversFolder", "FilesFolder", "FilesMode", "FormatVersion", "InputLocale",
             "OutputIsoPath", "Programs", "Source", "SourceIsoPath", "StartMenuOrder", "UpdatePackagePath", "VolumeLabel", "Wallpaper", "Wow64IsoPath",
         ];
 
         var actual = typeof(UserSettings).GetProperties().Select(p => p.Name).Where(n => n != "EqualityContract").Order().ToArray();
 
         Assert.Equal(known.Order().ToArray(), actual);
+    }
+
+    [Fact]
+    public void Language_AppliesOnlyToTheAdkSource_AndTheOriginalOneMeansNoChange()
+    {
+        Assert.Equal("pt-BR", Make(Settings() with { DisplayLanguage = " pt-BR " }).Options!.DisplayLanguage);
+        Assert.Null(Make(Settings() with { DisplayLanguage = "en-us" }).Options!.DisplayLanguage);
+        Assert.Null(Make(Settings() with { DisplayLanguage = string.Empty }).Options!.DisplayLanguage);
+
+        var iso = Make(Settings() with { DisplayLanguage = "pt-BR", Source = WinPeSourceKind.BootWimFromIso, SourceIsoPath = File_("win.iso") });
+        Assert.Null(iso.Options!.DisplayLanguage);
+    }
+
+    [Fact]
+    public void DriversFolder_IsCheckedOnlyWhenChosen()
+    {
+        Assert.Null(Make(Settings()).Options!.DriversFolder);
+
+        var empty = Dir("drivers");
+        Assert.Contains(".inf", Assert.Single(Make(Settings() with { DriversFolder = empty }).Errors));
+        File.WriteAllText(Path.Combine(empty, "autorun.inf"), "x");
+        Assert.Contains(".inf", Assert.Single(Make(Settings() with { DriversFolder = empty }).Errors));
+
+        File.WriteAllText(Path.Combine(Dir(@"drivers\rede"), "net.inf"), "x");
+        Assert.Equal(empty, Make(Settings() with { DriversFolder = empty }).Options!.DriversFolder);
+
+        Assert.Contains("não existe", Assert.Single(Make(Settings() with { DriversFolder = Path.Combine(_temp, "sumiu") }).Errors));
+        Assert.Contains("pasta própria", Assert.Single(Make(Settings() with { DriversFolder = Environment.GetFolderPath(Environment.SpecialFolder.Windows) }).Errors));
     }
 
     [Fact]

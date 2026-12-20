@@ -120,6 +120,12 @@
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
                         <TextBlock Text="Teclado:" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <ComboBox x:Name="KeyboardBox" Grid.Column="1" IsEditable="True" Margin="0,0,16,0">
                             <ComboBoxItem Content="pt-BR"/>
@@ -129,6 +135,20 @@
                         </ComboBox>
                         <TextBlock Text="Rótulo da ISO:" Grid.Column="2" VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <TextBox x:Name="LabelBox" Grid.Column="3" MaxLength="32" VerticalContentAlignment="Center"/>
+                        <TextBlock Text="Idioma:" Grid.Row="1" VerticalAlignment="Center" Margin="0,8,8,0"/>
+                        <ComboBox x:Name="LanguageBox" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,8,0,0"
+                                  ToolTip="Idioma das mensagens do Windows dentro do WinPE (só com origem ADK; na origem ISO vale o idioma da ISO)"/>
+                        <TextBlock Text="Drivers:" Grid.Row="2" VerticalAlignment="Center" Margin="0,8,8,0"/>
+                        <Grid Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="DriversFolderBox" VerticalContentAlignment="Center" ToolTip="Deixe vazio para usar só os drivers que o WinPE já tem"/>
+                            <Button x:Name="DriversBrowseButton" Grid.Column="1" Content="Procurar…" Margin="8,0,0,0" Click="DriversBrowseButton_Click"/>
+                        </Grid>
+                        <TextBlock Grid.Row="3" Grid.ColumnSpan="4" TextWrapping="Wrap" Foreground="Gray" Margin="0,4,0,0"
+                                   Text="Drivers (opcional): pasta com os .inf de rede e armazenamento, com subpastas, da mesma arquitetura do WinPE. Para copiar os deste PC: pnputil /export-driver * C:\Drivers (a pasta precisa existir)."/>
                     </Grid>
                 </GroupBox>
 

@@ -656,6 +656,139 @@ public sealed class BuildServiceTests : IDisposable
         Assert.All(steps, s => Assert.Equal(9, s.Total)); // + desmontar, compactar, ISO
     }
 
+    private string DriversFolder()
+    {
+        var folder = Path.Combine(_temp, "drivers");
+        Touch(Path.Combine(folder, "rede", "net.inf"));
+        return folder;
+    }
+
+    /// <summary>DISM simulado que põe <paramref name="installed"/> drivers na imagem e termina com <paramref name="exit"/>.</summary>
+    private ScriptedRunner DriverRunner(BuildOptions options, int installed, int exit) => new(c =>
+    {
+        if (!c.Arguments.Contains("/Add-Driver"))
+        {
+            return FakeCopype(c, options.WorkDirectory);
+        }
+
+        for (var i = 0; i < installed; i++)
+        {
+            Touch(Path.Combine(options.WorkDirectory, "mount", "Windows", "INF", $"oem{i}.inf"));
+        }
+
+        return (exit, exit == 0 ? [] : ["O pacote de driver não pôde ser instalado."]);
+    });
+
+    [Fact]
+    public async Task Drivers_AreAddedRecursively_BetweenMountAndCommit()
+    {
+        var kit = FakeKit(WinPeArchitecture.X64);
+        var options = Options() with { DriversFolder = DriversFolder() };
+        var runner = DriverRunner(options, installed: 2, exit: 0);
+        var log = new List<string>();
+
+        await new WinPeBuildService(runner, new AdkLocator([kit.KitsRoot]), WorkRoot).BuildAsync(options, NoProgress, log.Add, CancellationToken.None);
+
+        var add = runner.Commands.FindIndex(c => c.Arguments.Contains("/Add-Driver"));
+        Assert.Contains($"/Driver:\"{options.DriversFolder}\" /Recurse", runner.Commands[add].Arguments);
+        Assert.DoesNotContain("/ForceUnsigned", runner.Commands[add].Arguments);
+        Assert.True(runner.Commands.FindIndex(c => c.Arguments.StartsWith("/Mount-Image")) < add);
+        Assert.True(add < runner.Commands.FindIndex(c => c.Arguments.Contains("/Commit")));
+        Assert.Contains("Drivers adicionados: 2.", log);
+    }
+
+    [Fact]
+    public async Task Drivers_SomeRefused_FinishesWithAWarning()
+    {
+        var kit = FakeKit(WinPeArchitecture.X64);
+        var options = Options() with { DriversFolder = DriversFolder() };
+        var log = new List<string>();
+
+        await new WinPeBuildService(DriverRunner(options, installed: 1, exit: 50), new AdkLocator([kit.KitsRoot]), WorkRoot)
+            .BuildAsync(options, NoProgress, log.Add, CancellationToken.None);
+
+        Assert.Contains(log, l => l.StartsWith("Aviso: 1 driver(s)"));
+        Assert.True(File.Exists(options.OutputIsoPath));
+    }
+
+    [Fact]
+    public async Task Drivers_AllRefused_FailsAndDiscardsTheImage()
+    {
+        var kit = FakeKit(WinPeArchitecture.X64);
+        var options = Options() with { DriversFolder = DriversFolder() };
+        var runner = DriverRunner(options, installed: 0, exit: 50);
+
+        var ex = await Assert.ThrowsAsync<BuildException>(() => new WinPeBuildService(runner, new AdkLocator([kit.KitsRoot]), WorkRoot)
+            .BuildAsync(options, NoProgress, _ => { }, CancellationToken.None));
+
+        Assert.Contains("Nenhum driver", ex.Message);
+        Assert.Contains("64 bits", ex.Message);
+        Assert.EndsWith("/Discard", runner.Commands[^1].Arguments);
+    }
+
+    [Fact]
+    public async Task DisplayLanguage_InstallsThePackThenTheComponentPacks_ThenSwitches_KeepingTheKeyboard()
+    {
+        var kit = FakeKit(WinPeArchitecture.X64, "WinPE-WMI");
+        var packs = Path.Combine(kit.OptionalComponentsDirectory(WinPeArchitecture.X64), "pt-br");
+        Touch(Path.Combine(packs, "lp.cab"));
+        Touch(Path.Combine(packs, "WinPE-WMI_pt-br.cab"));
+        var options = Options(components: ["WinPE-WMI"]) with { DisplayLanguage = "pt-BR", InputLocale = "en-US" };
+        var runner = new ScriptedRunner(c => FakeCopype(c, options.WorkDirectory));
+
+        await new WinPeBuildService(runner, new AdkLocator([kit.KitsRoot]), WorkRoot).BuildAsync(options, NoProgress, _ => { }, CancellationToken.None);
+
+        int At(string text) => runner.Commands.FindIndex(c => c.Arguments.Contains(text));
+        int[] order = [At("WinPE-WMI.cab"), At("lp.cab"), At("WinPE-WMI_pt-br.cab"), At("/Set-UILang:pt-BR"), At("/Set-SysLocale:pt-BR"), At("/Set-UserLocale:pt-BR"), At("/Set-InputLocale:en-US")];
+        Assert.DoesNotContain(-1, order);
+        Assert.Equal(order.Order(), order);
+    }
+
+    [Fact]
+    public async Task DisplayLanguage_MissingInTheAdk_FailsWithFriendlyMessage()
+    {
+        var kit = FakeKit(WinPeArchitecture.X64);
+        var options = Options() with { DisplayLanguage = "fr-FR" };
+        var runner = new ScriptedRunner(c => FakeCopype(c, options.WorkDirectory));
+
+        var ex = await Assert.ThrowsAsync<BuildException>(() => new WinPeBuildService(runner, new AdkLocator([kit.KitsRoot]), WorkRoot)
+            .BuildAsync(options, NoProgress, _ => { }, CancellationToken.None));
+
+        Assert.Contains("fr-FR", ex.Message);
+    }
+
+    [Fact]
+    public async Task LanguageAndDrivers_ComeBeforeTheCumulativeUpdate()
+    {
+        var kit = FakeKit(WinPeArchitecture.X64);
+        Touch(Path.Combine(kit.OptionalComponentsDirectory(WinPeArchitecture.X64), "pt-br", "lp.cab"));
+        var msu = Path.Combine(_temp, "windows11.0-kb5043080-x64_abc.msu");
+        Touch(msu);
+        var options = WithRoomForTheUpdate(Options() with { UpdatePackagePath = msu, DisplayLanguage = "pt-BR", DriversFolder = DriversFolder() });
+        var runner = new ScriptedRunner(c =>
+        {
+            if (c.Arguments.StartsWith("/Export-Image"))
+            {
+                File.WriteAllBytes(Path.Combine(options.WorkDirectory, "media", "sources", "boot.wim.novo"), [1]);
+            }
+
+            return FakeCopype(c, options.WorkDirectory);
+        });
+
+        await new WinPeBuildService(runner, new AdkLocator([kit.KitsRoot]), WorkRoot).BuildAsync(options, NoProgress, _ => { }, CancellationToken.None);
+
+        int At(string text) => runner.Commands.FindIndex(c => c.Arguments.Contains(text));
+        Assert.True(At("lp.cab") < At("/Add-Driver") && At("/Add-Driver") < At(".msu"));
+    }
+
+    [Theory]
+    [InlineData("pt-BR", true)]
+    [InlineData("sr-Latn-RS", true)]
+    [InlineData("pt-BR /Add-Package", false)]
+    [InlineData("..", false)]
+    public void DisplayLanguage_IsValidated(string code, bool valid) =>
+        Assert.Equal(valid, (Options() with { DisplayLanguage = code }).Validate().Count == 0);
+
     private sealed class SyncProgress<T>(Action<T> handler) : IProgress<T>
     {
         public void Report(T value) => handler(value);

@@ -116,6 +116,9 @@ public partial class MainWindow : Window
         }
 
         KeyboardBox.Text = s.InputLocale;
+        LanguageBox.ItemsSource ??= WinPeLanguages.All;
+        LanguageBox.SelectedItem = WinPeLanguages.All.FirstOrDefault(l => l.Code.Equals(s.DisplayLanguage, StringComparison.OrdinalIgnoreCase)) ?? WinPeLanguages.All[0];
+        DriversFolderBox.Text = s.DriversFolder;
         LabelBox.Text = s.VolumeLabel;
         FilesFolderBox.Text = s.FilesFolder;
         (s.FilesMode == FilesMode.InsideImage ? FilesInsideRadio : FilesOnIsoRadio).IsChecked = true;
@@ -149,6 +152,8 @@ public partial class MainWindow : Window
         Wallpaper = _wallpaper,
         Wow64IsoPath = Wow64Enabled ? Wow64IsoBox.Text.Trim() : string.Empty,
         UpdatePackagePath = UpdateCheck.IsChecked == true ? UpdatePathBox.Text.Trim() : string.Empty,
+        DriversFolder = DriversFolderBox.Text.Trim(),
+        DisplayLanguage = (LanguageBox.SelectedItem as WinPeLanguage)?.Code ?? WinPeLanguages.BuiltIn,
     };
 
     /// <summary>Monta as opções de geração a partir da tela; null (com mensagem) se algo estiver inválido.</summary>
@@ -296,6 +301,7 @@ public partial class MainWindow : Window
         var useIso = SelectedSource == WinPeSourceKind.BootWimFromIso;
         IsoSourcePanel.IsEnabled = useIso;
         ComponentsPanel.IsEnabled = !useIso;
+        LanguageBox.IsEnabled = !useIso;
 
         var arch = SelectedArchitecture;
         Wow64Check.IsEnabled = arch == WinPeArchitecture.X64;
@@ -544,6 +550,15 @@ public partial class MainWindow : Window
         if (dialog.ShowDialog(this) == true)
         {
             FilesFolderBox.Text = dialog.FolderName;
+        }
+    }
+
+    private void DriversBrowseButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFolderDialog { Title = "Pasta com os drivers (.inf) para o WinPE" };
+        if (dialog.ShowDialog(this) == true)
+        {
+            DriversFolderBox.Text = dialog.FolderName;
         }
     }
 

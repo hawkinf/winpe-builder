@@ -35,6 +35,8 @@ public sealed record UserSettings
     public WallpaperSettings Wallpaper { get; init; } = new();
     public string Wow64IsoPath { get; init; } = string.Empty;
     public string UpdatePackagePath { get; init; } = string.Empty;
+    public string DriversFolder { get; init; } = string.Empty;
+    public string DisplayLanguage { get; init; } = WinPeLanguages.BuiltIn;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -49,7 +51,7 @@ public sealed record UserSettings
         {
             if (File.Exists(path))
             {
-                return JsonSerializer.Deserialize<UserSettings>(File.ReadAllText(path), JsonOptions) ?? new UserSettings();
+                return JsonSerializer.Deserialize<UserSettings>(File.ReadAllText(path), JsonOptions)?.WithoutNulls() ?? new UserSettings();
             }
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
@@ -58,6 +60,40 @@ public sealed record UserSettings
         }
 
         return new UserSettings();
+    }
+
+    /// <summary>O JSON pode trazer null em qualquer campo (arquivo editado à mão): vira o padrão, para a tela nunca quebrar.</summary>
+    private UserSettings WithoutNulls()
+    {
+        var defaults = new UserSettings();
+        return this with
+        {
+            SourceIsoPath = SourceIsoPath ?? string.Empty,
+            Components = Components is null ? defaults.Components : [.. Components.Where(c => c is not null)],
+            InputLocale = InputLocale ?? defaults.InputLocale,
+            VolumeLabel = VolumeLabel ?? defaults.VolumeLabel,
+            FilesFolder = FilesFolder ?? string.Empty,
+            OutputIsoPath = OutputIsoPath ?? string.Empty,
+            Programs = [.. (Programs ?? []).Where(p => p is not null).Select(p => p with
+            {
+                Id = p.Id ?? string.Empty,
+                Name = p.Name ?? string.Empty,
+                Category = p.Category ?? ProgramEntry.DefaultCategory,
+                SourceExe = p.SourceExe ?? string.Empty,
+                Arguments = p.Arguments ?? string.Empty,
+                SourceRoot = p.SourceRoot ?? string.Empty,
+                DesktopFolder = p.DesktopFolder ?? string.Empty,
+            })],
+            DesktopLayout = DesktopLayout ?? [],
+            StartMenuOrder = [.. (StartMenuOrder ?? []).Where(k => k is not null)],
+            Wallpaper = Wallpaper is null
+                ? defaults.Wallpaper
+                : Wallpaper with { ImagePath = Wallpaper.ImagePath ?? string.Empty, Color = Wallpaper.Color ?? WallpaperSettings.DefaultColor },
+            Wow64IsoPath = Wow64IsoPath ?? string.Empty,
+            UpdatePackagePath = UpdatePackagePath ?? string.Empty,
+            DriversFolder = DriversFolder ?? string.Empty,
+            DisplayLanguage = DisplayLanguage ?? defaults.DisplayLanguage,
+        };
     }
 
     /// <summary>Grava o arquivo; devolve false (sem lançar) se não foi possível — não é motivo para travar o app.</summary>
@@ -125,7 +161,7 @@ public sealed record UserSettings
                 return false;
             }
 
-            settings = loaded;
+            settings = loaded.WithoutNulls();
             error = null;
             return true;
         }
@@ -174,6 +210,11 @@ public sealed record UserSettings
         if (!string.IsNullOrWhiteSpace(UpdatePackagePath) && !File.Exists(UpdatePackagePath))
         {
             missing.Add($"Atualização cumulativa: {UpdatePackagePath}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(DriversFolder) && !Directory.Exists(DriversFolder))
+        {
+            missing.Add($"Pasta de drivers: {DriversFolder}");
         }
 
         if (Wallpaper is { HasImage: true } && !File.Exists(Wallpaper.ImagePath))

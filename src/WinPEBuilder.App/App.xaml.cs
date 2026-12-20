@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Security.Principal;
 using System.Windows;
+using WinPEBuilder.Core;
 
 namespace WinPEBuilder.App;
 
@@ -19,6 +20,12 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        DispatcherUnhandledException += (_, args) =>
+        {
+            args.Handled = true;
+            ReportUnexpected(args.Exception);
+        };
+
         if (!IsElevated() && Environment.GetEnvironmentVariable(NoElevateVariable) is null)
         {
             if (!RelaunchElevated(e.Args))
@@ -35,6 +42,27 @@ public partial class App : Application
         }
 
         base.OnStartup(e);
+    }
+
+    /// <summary>Último recurso: um erro não previsto vai para um log e vira aviso, em vez de fechar o programa no meio do trabalho.</summary>
+    private static void ReportUnexpected(Exception exception)
+    {
+        string? path = null;
+        try
+        {
+            using var log = LogFile.Create(Path.Combine(AppPaths.Default().Root, "logs"));
+            log.WriteLine("ERRO INESPERADO: " + exception);
+            path = log.Path;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // sem log (disco cheio, sem permissão, ou a geração em andamento é dona do arquivo): o aviso ainda aparece.
+        }
+
+        MessageBox.Show(
+            "Ocorreu um erro inesperado. O programa continua aberto, mas salve a sua configuração."
+                + (path is null ? string.Empty : $"{Environment.NewLine}{Environment.NewLine}Detalhes em:{Environment.NewLine}{path}"),
+            "WinPE Builder", MessageBoxButton.OK, MessageBoxImage.Error);
     }
 
     private static bool IsElevated()

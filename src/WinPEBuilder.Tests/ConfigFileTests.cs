@@ -57,6 +57,8 @@ public sealed class ConfigFileTests : IDisposable
             Wallpaper = new WallpaperSettings { ImagePath = @"D:\fotos\a.png", Mode = WallpaperMode.Tile, Color = "#ABCDEF" },
             Wow64IsoPath = @"D:\isos\win11.iso",
             UpdatePackagePath = @"D:\updates\windows11.0-kb5043080-x64.msu",
+            DriversFolder = @"D:\drivers",
+            DisplayLanguage = "pt-BR",
         };
     }
 
@@ -87,6 +89,8 @@ public sealed class ConfigFileTests : IDisposable
         Assert.Equal(original.Wallpaper, back.Wallpaper);
         Assert.Equal(original.Wow64IsoPath, back.Wow64IsoPath);
         Assert.Equal(original.UpdatePackagePath, back.UpdatePackagePath);
+        Assert.Equal(original.DriversFolder, back.DriversFolder);
+        Assert.Equal(original.DisplayLanguage, back.DisplayLanguage);
     }
 
     [Fact]
@@ -100,6 +104,29 @@ public sealed class ConfigFileTests : IDisposable
         Assert.Contains($"\"FormatVersion\": {UserSettings.CurrentFormatVersion}", text, StringComparison.Ordinal);
         Assert.Contains("\"X86\"", text, StringComparison.Ordinal);
         Assert.Contains("\"InsideImage\"", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NullFieldsInTheFile_BecomeTheDefaults_InsteadOfCrashingTheWindow()
+    {
+        var path = Path_("nulos.winpe.json");
+        File.WriteAllText(path, """
+            {"Components":null,"Programs":[null,{"Name":null,"SourceExe":null,"Category":null,"DesktopFolder":null}],"DesktopLayout":null,"StartMenuOrder":null,"Wallpaper":null,"SourceIsoPath":null,
+             "InputLocale":null,"VolumeLabel":null,"FilesFolder":null,"OutputIsoPath":null,"Wow64IsoPath":null,"UpdatePackagePath":null,
+             "DriversFolder":null,"DisplayLanguage":null}
+            """);
+
+        Assert.True(UserSettings.TryRead(path, out var read, out var error), error);
+        foreach (var settings in new[] { read, UserSettings.Load(path) })
+        {
+            var program = Assert.Single(settings.Programs);
+            Assert.Equal((string.Empty, string.Empty, ProgramEntry.DefaultCategory), (program.Name, program.DesktopFolder, program.Category));
+            Assert.NotEmpty(settings.Components);
+            foreach (var property in typeof(UserSettings).GetProperties())
+            {
+                Assert.True(property.GetValue(settings) is not null, property.Name);
+            }
+        }
     }
 
     [Fact]

@@ -43,7 +43,8 @@ internal interface IBuildFeature
 internal static class BuildFeatures
 {
     /// <summary>Todas as opções, na ordem em que validam e em que entram num mesmo ponto do plano.</summary>
-    public static IReadOnlyList<IBuildFeature> All { get; } = [new Wow64.Wow64Feature(), new CumulativeUpdateFeature()];
+    public static IReadOnlyList<IBuildFeature> All { get; } =
+        [new Wow64.Wow64Feature(), new DisplayLanguageFeature(), new DriversFeature(), new CumulativeUpdateFeature()];
 
     public static IEnumerable<IBuildFeature> EnabledFor(BuildOptions options) => All.Where(f => f.IsEnabled(options));
 }

@@ -50,6 +50,8 @@ public static class BuildRequest
                     ? Path.GetFullPath(settings.Wow64IsoPath)
                     : null,
                 UpdatePackagePath = string.IsNullOrWhiteSpace(settings.UpdatePackagePath) ? null : Path.GetFullPath(settings.UpdatePackagePath),
+                DriversFolder = string.IsNullOrWhiteSpace(settings.DriversFolder) ? null : Path.GetFullPath(settings.DriversFolder),
+                DisplayLanguage = settings.Source == WinPeSourceKind.Adk ? WinPeLanguages.Normalize(settings.DisplayLanguage) : null,
             };
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
