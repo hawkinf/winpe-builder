@@ -228,6 +228,42 @@ public sealed class IsoAndUsbTests : IDisposable
     }
 
     [Fact]
+    public async Task Usb_Write_MediaThatDoesNotFit_IsRefusedBeforeFormatting()
+    {
+        var kit = FakeKit();
+        PrepareWork();
+        var runner = new ScriptedRunner(_ => (0, []));
+        var writer = new UsbMediaWriter(runner, () => [new RemovableDrive('E', "PEQUENO", 0)]);
+
+        var ex = await Assert.ThrowsAsync<BuildException>(() => writer.WriteAsync(kit, Work, 'E', _ => { }, CancellationToken.None));
+
+        Assert.Contains("Nada foi gravado", ex.Message);
+        Assert.Empty(runner.Commands);
+    }
+
+    [Fact]
+    public void Usb_FileOverTheFat32Limit_IsRefused_AndTheExactLimitIsAccepted()
+    {
+        const long limit = 4L * 1024 * 1024 * 1024 - 1;
+        const long big = 64L * 1024 * 1024 * 1024;
+
+        Assert.Null(UsbMediaWriter.MediaProblem([("sources\\boot.wim", limit)], big));
+        Assert.Contains("Arquivos\\imagem.wim", UsbMediaWriter.MediaProblem([("Arquivos\\imagem.wim", limit + 1)], big));
+    }
+
+    [Fact]
+    public async Task Usb_FormatFailureOnALargeDrive_ExplainsTheFat32Limit()
+    {
+        var kit = FakeKit();
+        PrepareWork();
+        var writer = new UsbMediaWriter(new ScriptedRunner(_ => (1, ["ERROR: Failed to format"])), () => [new RemovableDrive('E', "GRANDE", 64L * 1024 * 1024 * 1024)]);
+
+        var ex = await Assert.ThrowsAsync<BuildException>(() => writer.WriteAsync(kit, Work, 'E', _ => { }, CancellationToken.None));
+
+        Assert.Contains("32 GB", ex.Message);
+    }
+
+    [Fact]
     public async Task Usb_Write_ToolFailure_Throws()
     {
         var kit = FakeKit();

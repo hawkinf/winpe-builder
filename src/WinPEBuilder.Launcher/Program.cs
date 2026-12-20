@@ -41,6 +41,11 @@ namespace WinPEBuilder.Launcher
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
             Application.ThreadException += (s, e) => AppLog.Write("Erro não tratado: " + e.Exception);
 
+            if (!preview && WinPeInit.IsWinPE())
+            {
+                FixMissingSystemFont();
+            }
+
             if (onlyResolution)
             {
                 // Só a ferramenta de resolução (ex.: chamada por um startup.cmd ou atalho), sem virar a área de trabalho.
@@ -107,6 +112,21 @@ namespace WinPEBuilder.Launcher
             }
 
             return 0;
+        }
+
+        /// <summary>
+        /// O WinPE não traz a Segoe UI normal (só negrito, itálico…) e o Windows usava a ITÁLICA em todos os textos. Sem ela, a fonte
+        /// do sistema passa a ser a Tahoma, que o WinPE tem.
+        /// </summary>
+        private static void FixMissingSystemFont()
+        {
+            var fonts = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts");
+            if (File.Exists(Path.Combine(fonts, "segoeui.ttf")) || !File.Exists(Path.Combine(fonts, "tahoma.ttf")))
+            {
+                return;
+            }
+
+            AppLog.Write(Native.SetSystemFont("Tahoma") ? "Fonte do sistema: Tahoma (o WinPE não tem a Segoe UI normal)" : "Não foi possível trocar a fonte do sistema.");
         }
     }
 }

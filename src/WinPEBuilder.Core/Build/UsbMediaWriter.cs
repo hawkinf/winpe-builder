@@ -31,6 +31,30 @@ public sealed class UsbMediaWriter(IProcessRunner runner, Func<IReadOnlyList<Rem
 
     public IReadOnlyList<RemovableDrive> GetCandidates() => _listDrives();
 
+    /// <summary>Maior arquivo que o FAT32 (formato exigido pelo boot UEFI) aceita.</summary>
+    private const long MaxFat32FileBytes = 4L * 1024 * 1024 * 1024 - 1;
+
+    private const long MaxFat32FormatBytes = 32L * 1024 * 1024 * 1024;
+
+    /// <summary>Por que a mídia não cabe no pendrive (arquivo grande demais para FAT32 ou falta de espaço), ou null se cabe.</summary>
+    internal static string? MediaProblem(IEnumerable<(string Name, long Bytes)> files, long capacity)
+    {
+        long total = 0;
+        foreach (var (name, bytes) in files)
+        {
+            if (bytes > MaxFat32FileBytes)
+            {
+                return $"O arquivo {name} tem mais de 4 GB e o pendrive do WinPE usa FAT32, que não aceita. Use a ISO ou tire esse arquivo.";
+            }
+
+            total += bytes;
+        }
+
+        return total > capacity
+            ? $"O WinPE ocupa {total / (1024 * 1024)} MB e o pendrive tem {capacity / (1024 * 1024)} MB."
+            : null;
+    }
+
     public static string BuildArguments(string workDirectory, char driveLetter) =>
         $"/UFD /F {CommandSpec.Quote(workDirectory)} {char.ToUpperInvariant(driveLetter)}:";
 
@@ -60,6 +84,14 @@ public sealed class UsbMediaWriter(IProcessRunner runner, Func<IReadOnlyList<Rem
             throw new BuildException("Gere o WinPE antes: a pasta de trabalho não contém media\\sources\\boot.wim.");
         }
 
+        // O MakeWinPEMedia formata ANTES de copiar: o que não cabe tem de ser descoberto agora, com o pendrive intacto.
+        var files = new DirectoryInfo(layout.Media).EnumerateFiles("*", SearchOption.AllDirectories)
+            .Select(f => (Path.GetRelativePath(layout.Media, f.FullName), f.Length));
+        if (MediaProblem(files, target.TotalBytes) is { } problem)
+        {
+            throw new BuildException($"{problem} Nada foi gravado.");
+        }
+
         log($"Formatando e gravando em {target} …");
         var command = CommandSpec.Cmd(kit.MakeWinPeMediaCmd, BuildArguments(layout.WorkDirectory, target.Letter), kit.BuildEnvironment());
         log("> " + command);
@@ -76,7 +108,10 @@ public sealed class UsbMediaWriter(IProcessRunner runner, Func<IReadOnlyList<Rem
 
         if (exit != 0)
         {
-            throw new BuildException($"MakeWinPEMedia falhou (código {exit}).{Environment.NewLine}{string.Join(Environment.NewLine, tail)}");
+            var hint = target.TotalBytes > MaxFat32FormatBytes
+                ? $"{Environment.NewLine}O Windows pode recusar FAT32 acima de 32 GB: crie no pendrive uma partição de até 32 GB e tente de novo."
+                : string.Empty;
+            throw new BuildException($"MakeWinPEMedia falhou (código {exit}).{Environment.NewLine}{string.Join(Environment.NewLine, tail)}{hint}");
         }
 
         log("Pendrive gravado.");

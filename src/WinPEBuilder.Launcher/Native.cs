@@ -44,6 +44,75 @@ namespace WinPEBuilder.Launcher
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool SetWindowPos(IntPtr hWnd, IntPtr insertAfter, int x, int y, int cx, int cy, uint flags);
 
+        private const uint SpiGetNonClientMetrics = 0x0029;
+        private const uint SpiSetNonClientMetrics = 0x002A;
+
+        [StructLayout(LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private struct LogFont
+        {
+            public int Height;
+            public int Width;
+            public int Escapement;
+            public int Orientation;
+            public int Weight;
+            public byte Italic;
+            public byte Underline;
+            public byte StrikeOut;
+            public byte CharSet;
+            public byte OutPrecision;
+            public byte ClipPrecision;
+            public byte Quality;
+            public byte PitchAndFamily;
+
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+            public string FaceName;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private struct NonClientMetrics
+        {
+            public int Size;
+            public int BorderWidth;
+            public int ScrollWidth;
+            public int ScrollHeight;
+            public int CaptionWidth;
+            public int CaptionHeight;
+            public LogFont CaptionFont;
+            public int SmallCaptionWidth;
+            public int SmallCaptionHeight;
+            public LogFont SmallCaptionFont;
+            public int MenuWidth;
+            public int MenuHeight;
+            public LogFont MenuFont;
+            public LogFont StatusFont;
+            public LogFont MessageFont;
+            public int PaddedBorderWidth;
+        }
+
+        [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SystemParametersInfoMetrics(uint action, uint param, ref NonClientMetrics metrics, uint flags);
+
+        /// <summary>
+        /// Troca a fonte do sistema (títulos, menus, mensagens e, por consequência, SystemFonts.MessageBoxFont) nesta sessão do
+        /// Windows. Só use dentro do WinPE: no Windows comum mudaria a área de trabalho do usuário.
+        /// </summary>
+        public static bool SetSystemFont(string faceName)
+        {
+            var metrics = new NonClientMetrics { Size = Marshal.SizeOf(typeof(NonClientMetrics)) };
+            if (!SystemParametersInfoMetrics(SpiGetNonClientMetrics, (uint)metrics.Size, ref metrics, 0))
+            {
+                return false;
+            }
+
+            metrics.CaptionFont.FaceName = faceName;
+            metrics.SmallCaptionFont.FaceName = faceName;
+            metrics.MenuFont.FaceName = faceName;
+            metrics.StatusFont.FaceName = faceName;
+            metrics.MessageFont.FaceName = faceName;
+            return SystemParametersInfoMetrics(SpiSetNonClientMetrics, (uint)metrics.Size, ref metrics, 0);
+        }
+
         public static Rectangle GetWorkArea()
         {
             var rect = new Rect();
