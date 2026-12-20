@@ -12,7 +12,7 @@ namespace WinPEBuilder.Launcher
     internal sealed class DesktopIcon : Control
     {
         private static readonly TextFormatFlags LabelFlags = TextFormatFlags.HorizontalCenter | TextFormatFlags.Top
-            | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
+            | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
 
         private readonly Image _image;
         private readonly string _label;

@@ -223,6 +223,12 @@ public sealed class WinPeBuildService(
     private async Task ConfigureAsync(BuildRun run)
     {
         var o = run.Options;
+        if (o.Source == WinPeSourceKind.BootWimFromIso)
+        {
+            // O boot.wim das ISOs do Windows 10 vem configurado para X:\$windows.~bt (uso do instalador): sem isto o WinPE não inicia.
+            await DismAsync(run, $"/Image:{CommandSpec.Quote(run.Layout.Mount)} /Set-TargetPath:X:\\").ConfigureAwait(false);
+        }
+
         if (!string.IsNullOrEmpty(o.InputLocale))
         {
             await DismAsync(run, $"/Image:{CommandSpec.Quote(run.Layout.Mount)} /Set-InputLocale:{o.InputLocale}").ConfigureAwait(false);

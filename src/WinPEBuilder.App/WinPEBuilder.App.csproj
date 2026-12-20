@@ -18,7 +18,7 @@
     <ApplicationIcon>app.ico</ApplicationIcon>
 
     <!-- Propriedades do arquivo (botão direito > Propriedades > Detalhes) -->
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Product>WinPE Builder</Product>
     <AssemblyTitle>WinPE Builder</AssemblyTitle>
     <Description>Gera ISO de WinPE (32/64 bits, BIOS+UEFI) com os seus arquivos e programas.</Description>

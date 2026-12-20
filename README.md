@@ -91,7 +91,7 @@ Requer o **.NET 10 SDK** no Windows (o launcher `net48` compila pelos pacotes de
 
 ```powershell
 dotnet build src/WinPEBuilder.sln
-dotnet test  src/WinPEBuilder.sln        # 230 testes (runner simulado; não mexem no sistema)
+dotnet test  src/WinPEBuilder.sln        # runner simulado; não mexem no sistema
 
 # executável publicado (a pasta launcher\ vai junto automaticamente)
 dotnet publish src/WinPEBuilder.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o publish
@@ -136,14 +136,15 @@ Para UEFI, acrescente `-drive if=pflash,format=raw,readonly=on,file="C:\Program 
 
 ## Estado e limitações (seja o primeiro a testar)
 
-O projeto foi desenvolvido com testes automatizados e verificação visual, e já gerou e iniciou uma ISO real em VM (QEMU). Ainda falta validar:
+A versão 1.1 foi validada com testes automatizados e com gerações reais, iniciadas em máquina virtual (QEMU):
 
-| Verificado | Ainda não verificado |
+| Verificado de verdade | Ainda não verificado |
 |---|---|
-| 230 testes com runner simulado (pipeline de build, manifesto, editor, launcher) | Gravação em pendrive (formata o disco) |
-| **Geração real pela interface** (copype + DISM + pacotes + `oscdimg`, 10 etapas): ISO de ~670 MB com boot BIOS + UEFI | Instalação do ADK 2004 e WinPE x86 (32 bits) |
-| **ISO iniciando no QEMU, em BIOS e em UEFI** (sem Secure Boot), até o desktop, com o launcher rodando dentro do WinPE de verdade (ícones, barra, relógio); funciona com 1 GB de RAM | Boot em hardware real e em Hyper-V, VirtualBox e VMware |
-| Interface, editor e launcher (`--preview`) vistos rodando no Windows | Papel de parede, subpastas e ordem do menu dentro do WinPE real |
+| Geração pela janela do app (x64, com drivers e idioma pt-BR), cancelamento no meio e nova geração | Instalação do ADK pelo app, inclusive o ADK 2004 (32 bits) |
+| ISO iniciando em **BIOS e UEFI** até a área de trabalho: ícones, papel de parede, pastas e subpastas, menu Iniciar, programas, rede, `startup.cmd`, Reiniciar e Desligar | Hardware real, Hyper-V, VirtualBox e VMware |
+| WinPE de **32 bits** (origem ISO do Windows 10 x86) e de 64 bits com ISO do Windows 11 | WinPE de 32 bits com launcher (exige o ADK 2004) |
+| Gravação com o `MakeWinPEMedia` num disco **virtual**, que iniciou em BIOS | Gravação num pendrive físico |
+| Queda do programa no meio do WOW64: a geração seguinte libera tudo e termina | Troca real de resolução (o driver básico da VM não aceita outros modos) |
 
 Relate problemas com o log em `%LOCALAPPDATA%\WinPEBuilder\logs` (e, dentro do WinPE, `X:\Windows\Temp\WinPELauncher.log`).
 

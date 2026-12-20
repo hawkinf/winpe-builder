@@ -30,6 +30,7 @@ scripts/ (PowerShell/UIA PEBakery, check-handoff), config/, tools/, build/, outp
 - Ao editar arquivos por script no Windows, preserve o fim de linha do arquivo (o repositório mistura LF e CRLF; use `newline=''`/bytes). `dotnet format --verify-no-changes` roda no CI.
 
 ## Armadilhas conhecidas
+- boot.wim de ISO do Windows 10 vem com destino `X:\$windows.~bt`: sem `DISM /Set-TargetPath:X:\` o WinPE mostra erro e reinicia. O WinPE do ADK não traz `segoeui.ttf` (o Windows cai na itálica): o launcher troca a fonte do sistema para Tahoma.
 - (coisas que já custaram tempo a alguém)
 - DandISetEnv.bat lê o registro (KitsRoot10) e roda WimMountAdkSetup; por isso NÃO o usamos: AdkInstall.BuildEnvironment() monta WinPERoot/OSCDImgRoot/DISMRoot/PATH e funciona também para ADK em pasta privada.
 - O ADK atual (24H2/26100) não tem WinPE x86; só o ADK Windows 10 2004 (linkid 2120254 + add-on 2120253) tem.

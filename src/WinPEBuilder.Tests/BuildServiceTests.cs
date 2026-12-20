@@ -543,6 +543,10 @@ public sealed class BuildServiceTests : IDisposable
         Assert.Contains("/Bootable", export.Arguments);
         Assert.Contains(runner.Commands, c => c.Arguments.Contains("Dismount-DiskImage"));
         Assert.Contains(runner.Commands, c => c.Arguments.StartsWith("/Mount-Image"));
+
+        // O boot.wim das ISOs do Windows 10 espera rodar de X:\$windows.~bt; sem isto o WinPE mostra erro e reinicia.
+        var target = runner.Commands.FindIndex(c => c.Arguments.EndsWith(@"/Set-TargetPath:X:\"));
+        Assert.True(target > 0 && target < runner.Commands.FindIndex(c => c.Arguments.Contains("/Commit")));
         Assert.DoesNotContain(runner.Commands, c => c.Arguments.Contains("copype"));
     }
 
@@ -572,6 +576,7 @@ public sealed class BuildServiceTests : IDisposable
 
         await service.BuildAsync(options, new SyncProgress<BuildProgress>(p => steps.Add(p.Message)), _ => { }, CancellationToken.None);
 
+        Assert.DoesNotContain(runner.Commands, c => c.Arguments.Contains("/Set-TargetPath"));
         Assert.Contains("Criando a base do WinPE (copype)", steps);
         Assert.DoesNotContain("Extraindo o boot.wim da ISO", steps);
     }

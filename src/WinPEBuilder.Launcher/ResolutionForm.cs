@@ -70,7 +70,7 @@ namespace WinPEBuilder.Launcher
             MinimizeBox = false;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterScreen;
-            ClientSize = new Size(360, 346);
+            ClientSize = new Size(360, 362);
 
             var intro = new Label { Left = 12, Top = 10, Width = 336, Height = 50, Text = "Escolha a resolução e clique em Aplicar. Se a imagem não aparecer ou você não confirmar, a resolução anterior volta sozinha." };
             _current.SetBounds(12, 64, 336, 20);
@@ -86,7 +86,7 @@ namespace WinPEBuilder.Launcher
             _largest.Click += (s, e) => SelectLargest();
             var close = new Button { Left = 270, Top = 280, Width = 78, Height = 30, Text = "Fechar", DialogResult = DialogResult.Cancel };
             CancelButton = close;
-            var note = new Label { Left = 12, Top = 316, Width = 336, Height = 22, ForeColor = Color.DimGray };
+            var note = new Label { Left = 12, Top = 316, Width = 336, Height = 38, ForeColor = Color.DimGray };
             note.Text = preview ? "Modo de teste: a troca real fica desligada." : "Só aparecem as resoluções que o driver de vídeo oferece.";
 
             Controls.AddRange(new Control[] { intro, _current, _list, _apply, _largest, close, note });

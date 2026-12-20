@@ -38,15 +38,13 @@ dotnet build src/WinPEBuilder.sln ; dotnet test src/WinPEBuilder.sln
 - 2026-11-11 — usuário escolheu opção C para x86: ADK antigo como padrão + boot.wim de ISO Windows 32-bit como alternativa.
 
 ## Pendências / riscos conhecidos
-- [CORRIGIDO 2026-12-19] Regressão A1 da revisão de arquitetura (sobras do WOW64 na limpeza da pasta de trabalho) — só com runner simulado; matar o app de verdade no meio do WOW64 e gerar de novo (elevado) ainda NÃO foi feito — responsável: dono do projeto
-- Definir fonte do WinPE x86 (ADK antigo com x86, ou boot.wim de ISO Windows 32-bit) — responsável: dono do projeto
-- [FEITO 2026-12-18] Geração x64 real elevada (copype+DISM+oscdimg), recuperação de montagem esquecida e boot da ISO com launcher no QEMU — ver Log. Falta só usar a GUI (MainWindow) de ponta a ponta com clique real — responsável: dono do projeto
-- Testar 32 bits: instalação do ADK 2004 em pasta privada e/ou origem boot.wim de ISO x86 — responsável: dono do projeto
-- Launcher no WinPE real: JÁ confirmado no QEMU (ícones, barra e relógio aparecem). Falta clicar nos programas, Reiniciar/Desligar, papel de parede/subpastas e testar em Hyper-V/VirtualBox/VMware/hardware real — responsável: dono do projeto
-- Launcher: se o WinForms não subir no WinPE real, plano B = trocar por HTA/PowerShell ou usar winpeshl.ini; o log fica em X:\Windows\Temp\WinPELauncher.log
-- Gravação em pendrive nunca foi executada de verdade (formata o disco): testar primeiro com um pendrive vazio — responsável: dono do projeto
-- Regra do `ImageMount` para hives presos (0xC1420117) só tem teste simulado: na queda reproduzida em 2026-12-18 o `/Cleanup-Mountpoints` do DISM já resolveu, então o ramo `reg unload` não foi exercitado de verdade — responsável: qualquer IA, se o erro voltar a aparecer
-- Instalação real do ADK (x64 e x86 em pasta privada via /installpath) ainda não foi exercitada; o instalador pode recusar o ADK 2004 se houver ADK mais novo — fallback: boot.wim de ISO 32 bits (passo 4)
+Versão 1.1.0 (2026-12-19): nenhuma pendência de código conhecida. Falta só o que exige hardware ou mexe no sistema:
+- PC físico e Hyper-V/VirtualBox/VMware: iniciar a ISO e, num monitor real, trocar a resolução (confirmar e deixar a contagem voltar) — responsável: dono do projeto
+- Pendrive FÍSICO (formata o disco; usar um vazio). Com disco virtual (VHD) já gravou e iniciou — responsável: dono do projeto
+- Instalação do ADK pelo app, inclusive o 2004 (WinPE x86 oficial, com launcher): o instalador pode recusar se houver ADK mais novo e mexe no registro que o ADK atual usa. Alternativa JÁ validada para 32 bits: boot.wim de uma ISO x86 — responsável: dono do projeto
+- WOW64 continua EXPERIMENTAL: exige ISO e WinPE da mesma revisão
+- Release no GitHub (tag v1.1.0 + executável) não foi criada: precisa do OK do dono — responsável: dono do projeto
+- Laboratório: `output\t` (ignorada pelo git) é a pasta usada nas gerações reais de teste; pode ser apagada
 
 ## Como continuar (qualquer IA)
 1. Leia `AGENTS.md`, este arquivo e `docs/ARCHITECTURE.md`.
@@ -55,6 +53,7 @@ dotnet build src/WinPEBuilder.sln ; dotnet test src/WinPEBuilder.sln
 4. Atualize este arquivo e commite junto com a mudança.
 
 ## Log (mais recente primeiro; acrescente uma linha por tarefa)
+- 2026-12-19 — Claude Code — VERSÃO 1.1.0, validação real elevada + QEMU. DEFEITO GRAVE corrigido: WinPE com origem "boot.wim de uma ISO" do Windows 10 gerava sem erro mas NÃO iniciava (imagem configurada para `X:\$windows.~bt`); agora `/Set-TargetPath:X:\` nessa origem (red→green). Visual: aviso da janela de resolução cortado e nome longo de ícone truncado. Verificado: x64 completo (launcher, pt-BR, 2 drivers reais, subpastas importadas, papel de parede, startup.cmd, rede) em BIOS e UEFI, 7-Zip aberto da subpasta, Reiniciar e Desligar; x86 (Win10 21H2) e ISO Win11 iniciam com Z: e startup.cmd; queda no meio do WOW64 nos dois piores pontos (install.wim montado; hives WPB_WOW_* carregados) → nova geração libera tudo, termina e não sobra montagem nem hive; MakeWinPEMedia em VHD → inicia; MainWindow real: gerar, cancelar no meio, gerar de novo, dica de 32 bits some com WOW64. NÃO verificado: os dois ajustes visuais finais dentro da VM e o que está em Pendências. Validar: dotnet test (445 ok).
 - 2026-12-19 — Claude Code — versão final, parte 2 (defeitos achados nos testes reais): (1) textos em ITÁLICO no WinPE — o WinPE do ADK não traz `segoeui.ttf`, só as variantes; o launcher troca a fonte do sistema para Tahoma (`Native.SetSystemFont`, só dentro do WinPE e só se a Segoe faltar); (2) PENDRIVE — o MakeWinPEMedia formata ANTES de copiar: agora arquivo > 4 GB (FAT32) ou falta de espaço é recusado com o pendrive intacto (`UsbMediaWriter.MediaProblem`) e a falha em pendrive > 32 GB explica o limite. Validar: dotnet test (445 ok).
 - 2026-12-19 — Claude Code — PEDIDO DO USUÁRIO ("faça tudo até o final, versão final e estável"), parte 1: (1) DRIVERS (`DriversFeature`, `DriversFolder`): pasta com .inf → `DISM /Add-Driver /Recurse` antes da atualização; parte recusada = aviso no log, todos recusados = erro claro; (2) IDIOMA DO WINPE (`DisplayLanguageFeature`, `DisplayLanguage`, só origem ADK): lp.cab + pacotes de idioma dos opcionais + Set-UILang/SysLocale/UserLocale, teclado continua separado; os dois campos ficam no grupo "4. Ajustes"; (3) configuração com campos `null` não derruba mais a janela (`UserSettings.WithoutNulls`, red→green); (4) erro inesperado na interface vai para o log e vira aviso (`App.DispatcherUnhandledException`) em vez de fechar o app. Validar: dotnet test (442 ok).
 - 2026-12-19 — Claude Code — A7 (fecha A1–A7 da revisão de arquitetura, tabela de execução em `docs/audit/architecture/2026-12-19-revisao-arquitetura.md`): a regra "sem confirmação = voltar à resolução anterior" saiu da janela para `ResolutionChanger.ConfirmOrRevert` (erro ao perguntar também reverte) + `ConfirmCountdown`; a janela só pergunta. +5 testes. Validar: dotnet test (429 ok). Não verificado: a janela de confirmação no WinPE real (QEMU) depois da mudança.
