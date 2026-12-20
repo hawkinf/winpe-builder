@@ -12,7 +12,7 @@ namespace WinPEBuilder.Launcher
     internal sealed class DesktopIcon : Control
     {
         private static readonly TextFormatFlags LabelFlags = TextFormatFlags.HorizontalCenter | TextFormatFlags.Top
-            | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+            | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.TextBoxControl;
 
         private readonly Image _image;
         private readonly string _label;
@@ -68,7 +68,7 @@ namespace WinPEBuilder.Launcher
 
             e.Graphics.DrawImage(_image, (Width - 32) / 2, 6, 32, 32);
 
-            var area = new Rectangle(2, 42, Width - 4, Height - 44);
+            var area = new Rectangle(0, 42, Width, Height - 44);
             // sombra preta atrás do texto branco: legível sobre qualquer imagem
             TextRenderer.DrawText(e.Graphics, _label, Font, new Rectangle(area.X + 1, area.Y + 1, area.Width, area.Height), Color.Black, LabelFlags);
             TextRenderer.DrawText(e.Graphics, _label, Font, area, Color.White, LabelFlags);
