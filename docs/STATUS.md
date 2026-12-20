@@ -4,7 +4,7 @@
 > ("Estado atual", "Pendências" e uma linha no "Log") **no mesmo commit** da mudança. Veja `AGENTS.md`.
 > Se o estado aqui divergir do código, o código vale — corrija este arquivo.
 
-Última atualização: 2026-12-19 (Claude Code).
+Última atualização: 2026-12-20 (Claude Code).
 
 ## Objetivo
 Programa GUI em C# que baixa/obtém os arquivos essenciais do WinPE (x86/x64), injeta arquivos do usuário e gera a ISO.
@@ -43,7 +43,6 @@ Versão 1.1.0 (2026-12-19): nenhuma pendência de código conhecida. Falta só o
 - Pendrive FÍSICO (formata o disco; usar um vazio). Com disco virtual (VHD) já gravou e iniciou — responsável: dono do projeto
 - Instalação do ADK pelo app, inclusive o 2004 (WinPE x86 oficial, com launcher): o instalador pode recusar se houver ADK mais novo e mexe no registro que o ADK atual usa. Alternativa JÁ validada para 32 bits: boot.wim de uma ISO x86 — responsável: dono do projeto
 - WOW64 continua EXPERIMENTAL: exige ISO e WinPE da mesma revisão
-- Release no GitHub (tag v1.1.0 + executável) não foi criada: precisa do OK do dono — responsável: dono do projeto
 - Laboratório: `output\t` (ignorada pelo git) é a pasta usada nas gerações reais de teste; pode ser apagada
 
 ## Como continuar (qualquer IA)
@@ -53,6 +52,7 @@ Versão 1.1.0 (2026-12-19): nenhuma pendência de código conhecida. Falta só o
 4. Atualize este arquivo e commite junto com a mudança.
 
 ## Log (mais recente primeiro; acrescente uma linha por tarefa)
+- 2026-12-20 — Claude Code — RELEASE v1.1.0 no GitHub, autorizada pelo dono: tag no commit desta linha e ZIP x64 (`WinPEBuilder.exe` + `launcher\` + `LICENSE`) compilado desse mesmo commit, com SHA-256 nas notas. A pasta `launcher\` é obrigatória ao lado do .exe. README ganhou a seção "Baixar". Sem mudança de código. Validar: `gh release view v1.1.0`.
 - 2026-12-19 — Claude Code — VERSÃO 1.1.0, validação real elevada + QEMU. DEFEITO GRAVE corrigido: WinPE com origem "boot.wim de uma ISO" do Windows 10 gerava sem erro mas NÃO iniciava (imagem configurada para `X:\$windows.~bt`); agora `/Set-TargetPath:X:\` nessa origem (red→green). Visual: aviso da janela de resolução cortado e nome longo de ícone truncado. Verificado: x64 completo (launcher, pt-BR, 2 drivers reais, subpastas importadas, papel de parede, startup.cmd, rede) em BIOS e UEFI, 7-Zip aberto da subpasta, Reiniciar e Desligar; x86 (Win10 21H2) e ISO Win11 iniciam com Z: e startup.cmd; queda no meio do WOW64 nos dois piores pontos (install.wim montado; hives WPB_WOW_* carregados) → nova geração libera tudo, termina e não sobra montagem nem hive; MakeWinPEMedia em VHD → inicia; MainWindow real: gerar, cancelar no meio, gerar de novo, dica de 32 bits some com WOW64. Os dois ajustes visuais finais foram conferidos renderizando o controle no Windows comum, não dentro da VM. NÃO verificado: o que está em Pendências. Validar: dotnet test (445 ok).
 - 2026-12-19 — Claude Code — versão final, parte 2 (defeitos achados nos testes reais): (1) textos em ITÁLICO no WinPE — o WinPE do ADK não traz `segoeui.ttf`, só as variantes; o launcher troca a fonte do sistema para Tahoma (`Native.SetSystemFont`, só dentro do WinPE e só se a Segoe faltar); (2) PENDRIVE — o MakeWinPEMedia formata ANTES de copiar: agora arquivo > 4 GB (FAT32) ou falta de espaço é recusado com o pendrive intacto (`UsbMediaWriter.MediaProblem`) e a falha em pendrive > 32 GB explica o limite. Validar: dotnet test (445 ok).
 - 2026-12-19 — Claude Code — PEDIDO DO USUÁRIO ("faça tudo até o final, versão final e estável"), parte 1: (1) DRIVERS (`DriversFeature`, `DriversFolder`): pasta com .inf → `DISM /Add-Driver /Recurse` antes da atualização; parte recusada = aviso no log, todos recusados = erro claro; (2) IDIOMA DO WINPE (`DisplayLanguageFeature`, `DisplayLanguage`, só origem ADK): lp.cab + pacotes de idioma dos opcionais + Set-UILang/SysLocale/UserLocale, teclado continua separado; os dois campos ficam no grupo "4. Ajustes"; (3) configuração com campos `null` não derruba mais a janela (`UserSettings.WithoutNulls`, red→green); (4) erro inesperado na interface vai para o log e vira aviso (`App.DispatcherUnhandledException`) em vez de fechar o app. Validar: dotnet test (442 ok).

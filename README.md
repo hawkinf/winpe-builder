@@ -51,6 +51,12 @@ No grupo **Programas no WinPE**, clique em **Abrir editor visual…**.
 
 ![Escolha do papel de parede com preview](docs/img/papel-de-parede.png)
 
+## Baixar
+
+Baixe o ZIP na página de [Releases](https://github.com/hawkinf/winpe-builder/releases/latest), extraia **tudo** e abra `WinPEBuilder.exe`
+(Windows de 64 bits; não precisa instalar o .NET). Mantenha a pasta `launcher` ao lado do `.exe`: ela vai para dentro do WinPE.
+O executável não tem assinatura digital, então o Windows SmartScreen pode avisar na primeira vez.
+
 ## Como usar
 
 1. Abra `WinPEBuilder.exe` (pede administrador: o DISM precisa para montar o `boot.wim`).
